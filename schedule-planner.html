@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule Planner</title>
+<link rel="icon" type="image/png" href="img/praxis.png">
+<style>
+:root{
+  --ink:#1b1d2a; --ink-soft:#4a4d63; --muted:#6f7286;
+  --paper:#f6f5f1; --surface:#ffffff; --line:#e6e4dc; --line-strong:#d4d1c6;
+  --go:#178a63; --go-ink:#0e5c41; --go-bg:#e9f4ef;
+  --warn:#9a6210; --warn-bg:#fbf1de;
+  --danger:#b0453f; --danger-bg:#faeeee;
+  --focus:#3b4bd8;
+  --personal:#e4e1d8;
+  --rowh:16px;
+  --mono:ui-monospace,"SFMono-Regular","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --shadow:0 1px 2px rgba(27,29,42,.06),0 8px 24px rgba(27,29,42,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--sans);color:var(--ink);background:var(--paper);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.muted{color:var(--muted)}
+.note{font-size:12.5px;color:var(--muted)}
+.eyebrow{font:600 10.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+
+/* ---------- shell ---------- */
+.app{display:flex;flex-direction:column;height:100vh;min-height:0}
+header.top{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;padding:10px 18px;background:var(--surface);border-bottom:1px solid var(--line);flex:0 0 auto}
+.brand h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.filestate{display:flex;flex-direction:column;gap:3px;min-width:0}
+.filestate .fname{font-size:12.5px;font-weight:600;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+.filestate .fsave{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted);flex:0 0 auto}
+.dot.warn{background:#d4962b}.dot.ok{background:var(--go)}
+.spacer{flex:1}
+[hidden]{display:none !important}
+.steps{display:flex;gap:3px;background:var(--paper);padding:3px;border-radius:10px;border:1px solid var(--line)}
+.steps button{border:0;background:transparent;padding:7px 14px;border-radius:7px;font-weight:600;font-size:13.5px;color:var(--ink-soft);cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.steps button .n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;background:var(--line);color:var(--ink-soft)}
+.steps button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.steps button[aria-selected="true"] .n{background:var(--ink);color:#fff}
+.hd-actions{display:flex;gap:8px;align-items:center}
+
+.btn{border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font-weight:600;font-size:13px;padding:8px 13px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.btn:hover{border-color:var(--ink-soft)}
+.btn svg{width:15px;height:15px;flex:0 0 auto}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.primary:hover{background:#000}
+.btn.small{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-soft)}
+.btn.ghost:hover{background:var(--paper)}
+.btn.danger{color:var(--danger)}
+.btn.danger:hover{background:var(--danger-bg);border-color:#e9c3c0}
+.btn.big{padding:13px 20px;font-size:15px;border-radius:11px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.linklike{border:0;background:none;padding:0;color:var(--ink-soft);text-decoration:underline;cursor:pointer;font:inherit}
+
+main{flex:1;min-height:0;position:relative;overflow:hidden}
+.view{display:none;height:100%;min-height:0}
+#view-start.active{display:block;overflow:auto}
+#view-sched.active,#view-find.active{display:grid}
+footer.foot{flex:0 0 auto;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:8px 18px;border-top:1px solid var(--line);background:var(--surface);font-size:11.5px;color:var(--muted)}
+
+/* ---------- start ---------- */
+.start{max-width:860px;margin:0 auto;padding:44px 22px 60px}
+.start h2{font-size:26px;letter-spacing:-.02em;margin:0 0 8px}
+.start .lead{color:var(--ink-soft);font-size:15px;margin:0 0 26px;max-width:62ch}
+.stepcards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:30px}
+.stepcards.two{grid-template-columns:repeat(2,1fr)}
+.stepcards.two .stepcard{padding:18px}
+.stepcards.two .stepcard h3{font-size:16px;margin-bottom:6px}
+.cardactions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stepcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+.stepcard .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;margin-bottom:10px}
+.stepcard h3{margin:0 0 4px;font-size:15px}
+.stepcard p{margin:0;color:var(--ink-soft);font-size:13.5px}
+.startactions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.start .small{font-size:12.5px;color:var(--muted);margin-top:14px}
+@media (max-width:720px){.stepcards{grid-template-columns:1fr}}
+
+/* ---------- people lists (both views) ---------- */
+.plist{border-right:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0}
+.plist-hd{padding:14px 14px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+.plist-hd .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.plist-hd h2{margin:0;font-size:14px;font-weight:700}
+.plist-hd .count{font:600 11px/1 var(--mono);color:var(--muted);margin-left:4px}
+.search{width:100%;padding:8px 10px;border:1px solid var(--line-strong);border-radius:8px;font-size:13px;background:var(--paper)}
+.search:focus{outline:2px solid var(--focus);outline-offset:-1px;background:var(--surface)}
+.plist-bd{flex:1;overflow-y:auto;padding:6px}
+.pitem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:transparent;padding:7px 8px;border-radius:8px;cursor:pointer}
+.pitem:hover{background:var(--paper)}
+.pitem[aria-current="true"]{background:#eceaf9;box-shadow:inset 3px 0 0 var(--focus)}
+.pitem .nm{font-size:13.5px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem .sub{font:600 10.5px/1.2 var(--mono);color:var(--muted);white-space:nowrap}
+.pitem .sub.warn{color:var(--warn)}
+.plist-sep{height:1px;background:var(--line);margin:6px 4px}
+.plist-empty{color:var(--muted);font-size:13px;padding:16px 10px;text-align:center}
+.pcheck{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:8px;cursor:pointer;user-select:none}
+.pcheck:hover{background:var(--paper)}
+.pcheck.on{background:#eef7f2}
+.pcheck input{width:16px;height:16px;accent-color:var(--go);margin:0;flex:0 0 auto}
+.pcheck .nm{font-size:13.5px;font-weight:500;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcheck .sub{font:600 10.5px/1 var(--mono);color:var(--muted)}
+.pcheck .sub.warn{color:var(--warn)}
+.selactions{display:flex;gap:6px}
+.selactions .btn{flex:1}
+
+/* ---------- schedules view ---------- */
+#view-sched{grid-template-columns:240px minmax(0,1fr)}
+.work{overflow:auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 316px;align-items:start;gap:18px;padding:16px 18px 30px}
+.editor{min-width:0}
+.ed-hd{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.ed-hd .who{flex:1;min-width:0}
+.titleinput{width:100%;max-width:440px;border:1px solid transparent;border-radius:8px;padding:4px 8px;margin-left:-8px;font-size:20px;font-weight:700;letter-spacing:-.01em;background:transparent}
+.titleinput:hover{border-color:var(--line-strong)}
+.titleinput:focus{border-color:var(--line-strong);background:var(--surface);outline:2px solid var(--focus);outline-offset:-1px}
+.ed-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:12.5px;color:var(--ink-soft);margin-top:4px}
+.ed-meta label{display:flex;align-items:center;gap:6px}
+.tabinput{border:1px solid var(--line-strong);border-radius:7px;padding:3px 7px;font-size:12.5px;width:140px;background:var(--paper)}
+.tabinput:focus{outline:2px solid var(--focus);outline-offset:-1px;background:var(--surface)}
+
+.palette{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.palgroup{display:flex;flex-direction:column;gap:6px}
+.palgroup .chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line-strong);background:var(--surface);border-radius:9px;padding:6px 10px;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink-soft)}
+.chip .sw{width:13px;height:13px;border-radius:4px;border:1px solid rgba(0,0,0,.18);flex:0 0 auto}
+.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.chip.erase[aria-pressed="true"]{border-color:var(--danger);color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+.chip .hintx{font-weight:500;color:var(--muted);font-size:12px}
+
+.gridcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px 8px 10px;box-shadow:var(--shadow)}
+table.grid{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;user-select:none;-webkit-user-select:none}
+table.grid th{position:sticky;top:0;z-index:3;background:var(--surface);font:600 12px/1 var(--sans);color:var(--ink-soft);padding:9px 2px;text-align:center;border-bottom:1px solid var(--line-strong)}
+table.grid th.corner,table.grid td.t{width:56px}
+table.grid td{padding:0}
+table.grid td.t{font:600 10px/1 var(--mono);color:var(--muted);text-align:right;padding:0 7px 0 0;white-space:nowrap;vertical-align:top}
+table.grid td.t.hr{color:var(--ink);font-size:10.5px}
+table.grid tr.hr td{border-top:1px solid var(--line-strong)}
+table.grid tr.half td.d{border-top:1px dashed #eceae3}
+.c{position:relative;height:var(--rowh);border-right:1px solid #efede6;cursor:crosshair;touch-action:none}
+table.grid td:nth-child(2) .c{border-left:1px solid #efede6}
+.c:hover{box-shadow:inset 0 0 0 2px rgba(27,29,42,.55)}
+.c.blk{cursor:pointer}
+.c.bs{border-top:1px solid rgba(0,0,0,.30)}
+.c.be{border-bottom:1px solid rgba(0,0,0,.30)}
+.c.sel{box-shadow:inset 2px 0 0 var(--focus),inset -2px 0 0 var(--focus)}
+.c.sel.bs{box-shadow:inset 2px 0 0 var(--focus),inset -2px 0 0 var(--focus),inset 0 2px 0 var(--focus)}
+.c.sel.be{box-shadow:inset 2px 0 0 var(--focus),inset -2px 0 0 var(--focus),inset 0 -2px 0 var(--focus)}
+.c.sel.bs.be{box-shadow:inset 0 0 0 2px var(--focus)}
+.c .lbl{position:absolute;left:0;right:0;top:0;z-index:2;padding:1px 5px;font-size:11px;line-height:1.25;color:var(--ink);overflow:hidden;pointer-events:none;word-break:break-word}
+.c .lbl.unl{color:var(--muted);font-style:italic}
+.empty{border:1.5px dashed var(--line-strong);border-radius:12px;padding:30px 20px;text-align:center;color:var(--muted);background:var(--surface)}
+.empty h3{margin:0 0 6px;color:var(--ink-soft);font-size:15px}
+.empty p{margin:0 0 14px;font-size:13.5px}
+
+.side{display:flex;flex-direction:column;gap:14px;position:sticky;top:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:13px 14px}
+.card h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card .note{font-size:12.5px;color:var(--muted);margin:0}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:9px}
+.field > span{font-size:11.5px;font-weight:600;color:var(--ink-soft)}
+.field input,.field select,.field textarea,.inlinesel{border:1px solid var(--line-strong);border-radius:8px;padding:6px 8px;font-size:13px;background:var(--surface);width:100%}
+.field > .seg{align-self:flex-start}
+.field textarea{resize:vertical;min-height:84px;font-size:12.5px;line-height:1.45;background:var(--paper)}
+.field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--focus);outline-offset:-1px}
+.row3{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:6px}
+.blist{display:flex;flex-direction:column;gap:3px;max-height:260px;overflow-y:auto;margin:0 -4px}
+.bitem{display:flex;align-items:center;gap:8px;border:0;background:transparent;text-align:left;width:100%;padding:5px 6px;border-radius:7px;cursor:pointer;font-size:12.5px}
+.bitem:hover{background:var(--paper)}
+.bitem[aria-current="true"]{background:#eceaf9}
+.bitem .tag{width:9px;height:20px;border-radius:3px;flex:0 0 auto;border:1px solid rgba(0,0,0,.15)}
+.bitem .when{font-weight:600;white-space:nowrap}
+.bitem .what{color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kept{font-size:11.5px;color:var(--muted);margin-top:6px}
+
+@media (max-width:1180px){.work{grid-template-columns:minmax(0,1fr)} .side{position:static}}
+@media (max-width:760px){
+  #view-sched,#view-find{grid-template-columns:1fr !important;grid-template-rows:auto minmax(0,1fr)}
+  .plist{max-height:30vh;border-right:0;border-bottom:1px solid var(--line)}
+  header.top .spacer{display:none}
+}
+
+/* ---------- find view ---------- */
+#view-find{grid-template-columns:250px minmax(0,1fr)}
+.fwork{display:flex;flex-direction:column;min-height:0;min-width:0}
+.controls{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;padding:13px 20px;border-bottom:1px solid var(--line);background:var(--surface)}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl > .lbl2{font-size:11.5px;font-weight:600;color:var(--ink-soft)}
+.seg{display:flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--ink-soft);cursor:pointer;border-right:1px solid var(--line);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.inlinesel{width:auto;padding:5px 8px;font-size:12.5px;font-weight:600}
+.results{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,1fr) minmax(320px,420px)}
+.bestcol{min-height:0;overflow-y:auto;padding:16px 20px;border-right:1px solid var(--line)}
+.gridcol{min-height:0;display:flex;flex-direction:column;background:var(--surface)}
+.sect{display:flex;align-items:baseline;gap:10px;margin:0 0 12px}
+.sect h2{margin:0;font-size:15px}
+.sect .count{font:600 11px/1 var(--mono);color:var(--muted)}
+.win{border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin-bottom:9px;background:var(--surface);box-shadow:var(--shadow)}
+.win.full{border-color:#bfe3d3;background:linear-gradient(180deg,#f3faf6,#fff)}
+.win .wtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.win .when{font-size:15px;font-weight:700}
+.win .when .day{color:var(--go-ink)}
+.win.partial .when .day{color:var(--ink)}
+.win .wsub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;font-size:12.5px;color:var(--ink-soft)}
+.pill{font:700 11px/1 var(--mono);padding:4px 7px;border-radius:6px;white-space:nowrap}
+.win.full .pill{background:#dcf1e8;color:var(--go-ink)}
+.win.partial .pill{background:var(--warn-bg);color:var(--warn)}
+.win .blockers{margin-top:7px;font-size:12.5px;color:var(--ink-soft)}
+.busychip{display:inline-block;margin:3px 5px 0 0;padding:2px 7px;border-radius:6px;background:var(--danger-bg);color:#a8474a;font-size:12px;font-weight:500}
+.busychip span{font:600 10.5px/1 var(--mono);opacity:.8;margin-left:5px}
+.gridhead{display:flex;align-items:baseline;justify-content:space-between;padding:14px 16px 8px}
+.gridhead h2{margin:0;font-size:14px}
+.legend{display:flex;align-items:center;gap:7px;font:600 10.5px/1 var(--mono);color:var(--muted)}
+.legend .ramp{display:flex;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+.legend .ramp i{width:14px;height:11px;display:block}
+.gridscroll{flex:1;min-height:0;overflow:auto;padding:0 12px 14px}
+table.heat{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
+table.heat th{position:sticky;top:0;z-index:3;background:var(--surface);font:600 11.5px/1 var(--sans);color:var(--ink-soft);padding:7px 2px 9px;text-align:center;border-bottom:1px solid var(--line-strong)}
+table.heat th.corner,table.heat td.t{width:50px}
+table.heat td{padding:0}
+table.heat td.t{font:600 10px/1 var(--mono);color:var(--muted);text-align:right;padding:0 7px 0 0;white-space:nowrap;vertical-align:top}
+table.heat td.t.hr{color:var(--ink)}
+table.heat tr.hr td{border-top:1px solid var(--line)}
+.h{height:14px;border-right:1px solid rgba(230,228,220,.55);cursor:pointer}
+.h.cand{box-shadow:inset 0 0 0 1.4px var(--go)}
+.h.cand.partial{box-shadow:inset 0 0 0 1.4px #c98a2b}
+.h:hover{outline:2px solid var(--ink);outline-offset:-2px}
+@media (max-width:1100px){.results{grid-template-columns:1fr}.bestcol{border-right:0;border-bottom:1px solid var(--line);overflow:visible}.results{overflow:auto}.gridcol{min-height:420px}}
+
+/* ---------- popover, dialog, toast, readout ---------- */
+.pop{position:fixed;z-index:50;width:260px;background:var(--surface);border:1px solid var(--line-strong);border-radius:11px;box-shadow:0 12px 40px rgba(27,29,42,.18);padding:12px 13px;font-size:13px}
+.pop h4{margin:0 0 2px;font-size:13.5px}
+.pop .sub{font:600 10.5px/1 var(--mono);color:var(--muted);margin-bottom:8px}
+.pop .grp{margin-top:7px}
+.pop .grp .gl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
+.pop .grp.free .gl{color:var(--go-ink)} .pop .grp.busy .gl{color:var(--danger)}
+.pop ul{margin:0;padding:0;list-style:none;max-height:120px;overflow-y:auto}
+.pop li{padding:2px 0;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+.pop li span{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.pop .btn{margin-top:10px;width:100%}
+
+.backdrop{position:fixed;inset:0;background:rgba(27,29,42,.42);display:flex;align-items:center;justify-content:center;z-index:100;padding:18px}
+.dialog{background:var(--surface);border-radius:16px;box-shadow:0 24px 70px rgba(27,29,42,.3);width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column}
+.dialog.wide{width:min(680px,100%)}
+.dlg-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 20px;border-bottom:1px solid var(--line)}
+.dlg-hd h2{margin:0;font-size:17px}
+.dlg-hd .x{border:0;background:transparent;font-size:24px;line-height:1;color:var(--muted);cursor:pointer;border-radius:8px;padding:0 8px}
+.dlg-hd .x:hover{background:var(--paper);color:var(--ink)}
+.dlg-bd{padding:16px 20px;overflow:auto}
+.dlg-bd p{margin:0 0 10px}
+.dlg-ft{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+.oklist{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:6px}
+.oklist li{display:flex;gap:8px;align-items:baseline}
+.oklist li::before{content:"✓";color:var(--go);font-weight:700}
+.checklist{margin:0;padding-left:18px;font-size:13px;color:var(--ink-soft);display:flex;flex-direction:column;gap:5px}
+.legendchips{display:inline-flex;flex-wrap:wrap;gap:5px;vertical-align:middle}
+.lchip{display:inline-flex;align-items:center;gap:5px;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+.lchip i{width:10px;height:10px;border-radius:3px;border:1px solid rgba(0,0,0,.18)}
+.callout{background:var(--warn-bg);border:1px solid #efd9b0;border-radius:10px;padding:10px 12px;font-size:13px;color:#6b4a12;margin:0 0 12px}
+.whoform{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}
+.whoform label{display:flex;align-items:center;gap:9px;padding:4px 6px;border-radius:7px;font-size:13px}
+.whoform label.dis{color:var(--muted)}
+.whoform input{width:16px;height:16px;accent-color:var(--go);margin:0}
+.whoform .st{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.whoform .st.ok{color:var(--go-ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+.summary{font-size:13px;color:var(--ink-soft);background:var(--paper);border-radius:9px;padding:9px 11px;margin-top:4px}
+.checkline{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0 2px}
+.checkline input{width:16px;height:16px;accent-color:var(--go);margin:0}
+
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.22s;z-index:120;box-shadow:var(--shadow);display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.toast button{border:0;background:rgba(255,255,255,.16);color:#fff;font-weight:700;border-radius:7px;padding:4px 9px;cursor:pointer}
+.readout{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:#fff;font:600 12px/1 var(--sans);padding:6px 9px;border-radius:7px;box-shadow:var(--shadow);white-space:nowrap}
+.readout[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><h1>Schedule Planner</h1></div>
+    <div class="filestate" id="fileState"></div>
+    <div class="spacer"></div>
+    <nav class="steps" role="tablist" aria-label="Views">
+      <button role="tab" data-view="sched" aria-selected="false"><span class="n">1</span>Schedules</button>
+      <button role="tab" data-view="find" aria-selected="false"><span class="n">2</span>Find a time</button>
+    </nav>
+    <div class="hd-actions">
+      <button class="btn ghost" id="undoBtn" title="Undo the last change (Ctrl+Z)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Undo</button>
+      <button class="btn" id="openBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Open workbook</button>
+      <button class="btn primary" id="saveBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Save workbook</button>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx" hidden>
+  </header>
+
+  <main>
+    <!-- START -->
+    <section class="view" id="view-start">
+      <div class="start">
+        <h2>Schedule Planner</h2>
+        <p class="lead">Keep everyone's weekly schedules in one consistent workbook, and look up when people are free.</p>
+        <div class="stepcards two">
+          <div class="stepcard">
+            <h3>1 · Schedules</h3>
+            <p>For the person typing up everyone's schedules. Open the workbook or start a new one, add people by dragging on their week, and save. It's fine to do a few at a time over several shifts. When everyone is in, upload the workbook to SharePoint.</p>
+          </div>
+          <div class="stepcard">
+            <h3>2 · Find a time</h3>
+            <p>For anyone who needs to know when two or more people are free. Download the latest workbook from SharePoint, open it here and go to <b>Find a time</b>. It only reads the workbook, so there's nothing to save or upload afterwards.</p>
+          </div>
+        </div>
+        <div class="cardactions" id="startActions"></div>
+        <p class="small" id="startNote"></p>
+      </div>
+    </section>
+
+    <!-- SCHEDULES -->
+    <section class="view" id="view-sched">
+      <aside class="plist">
+        <div class="plist-hd">
+          <div class="row"><h2>People<span class="count" id="pCount"></span></h2><button class="btn small" id="addPersonBtn">+ Add person</button></div>
+          <input class="search" id="pSearch" placeholder="Search people…" autocomplete="off" aria-label="Search people">
+        </div>
+        <div class="plist-bd" id="pList"></div>
+      </aside>
+      <div class="work">
+        <section class="editor" id="editor"></section>
+        <aside class="side" id="side"></aside>
+      </div>
+    </section>
+
+    <!-- FIND A TIME -->
+    <section class="view" id="view-find">
+      <aside class="plist">
+        <div class="plist-hd">
+          <div class="row"><h2>Who needs to meet?</h2><span class="count" id="fSelCount"></span></div>
+          <input class="search" id="fSearch" placeholder="Search people…" autocomplete="off" aria-label="Search people">
+          <div class="selactions"><button class="btn small" id="fAll">Select all</button><button class="btn small" id="fNone">Clear</button></div>
+        </div>
+        <div class="plist-bd" id="fList"></div>
+      </aside>
+      <section class="fwork">
+        <div class="controls">
+          <div class="ctl"><span class="lbl2">Meeting length</span>
+            <select class="inlinesel" id="fLen"></select></div>
+          <div class="ctl"><span class="lbl2">Who must be free</span>
+            <div class="seg" id="fSlack" role="group" aria-label="Who must be free">
+              <button data-slack="0" aria-pressed="true">Everyone</button>
+              <button data-slack="1" aria-pressed="false">All but 1</button>
+              <button data-slack="2" aria-pressed="false">All but 2</button>
+            </div></div>
+          <div class="ctl"><span class="lbl2">Days</span><div class="seg" id="fDays" role="group" aria-label="Days"></div></div>
+          <div class="ctl"><span class="lbl2">Time of day</span>
+            <div style="display:flex;align-items:center;gap:6px"><select class="inlinesel" id="fFrom" aria-label="From"></select><span>to</span><select class="inlinesel" id="fTo" aria-label="To"></select></div></div>
+        </div>
+        <div class="results">
+          <div class="bestcol">
+            <div class="sect"><h2>Times that work</h2><span class="count" id="winCount"></span></div>
+            <div id="winList"></div>
+          </div>
+          <div class="gridcol">
+            <div class="gridhead"><h2>Availability</h2>
+              <div class="legend"><span>nobody free</span><span class="ramp" id="ramp"></span><span>all free</span></div></div>
+            <div class="gridscroll"><table class="heat" id="heat"></table></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Runs in your browser. Nothing is uploaded.</span>
+    <span class="spacer"></span>
+    <button class="linklike" id="helpBtn">How this works</button>
+    <button class="linklike" id="closeBtn" title="Close this workbook and clear it from this browser">Close workbook</button>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="readout" id="readout" hidden></div>
+
+<!-- ===================================================================
+     CORE: schedule data, block editing, and workbook read/write.
+     No DOM access here, so it can be tested on its own.
+     =================================================================== -->
+<script id="core">
+var Core = (function(){
+"use strict";
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const DAY_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat"];
+const START = 8*60, END = 21*60, STEP = 15, NSLOT = (END-START)/STEP;  // 8:00 AM – 9:00 PM in 15-minute rows
+// Legend order follows the Template tab: H5, J5, H10, J10, H16.
+const DEFAULT_LEGEND = [
+  {name:"Site Planning", color:"D9E1F2"},
+  {name:"Comm Team Meeting", color:"FCE4D6"},
+  {name:"Classes / Busy", color:null},
+  {name:"IAT", color:"DDEBF7"},
+  {name:"LCE Time", color:"E2EFDA"},
+];
+// The four categories every saved workbook uses, in legend order (H5, J5, H10, J10).
+// "theme" fills appear in Excel as that theme swatch, Lighter 80% (Accent 6 green, Accent 2 orange).
+const TINT80 = 0.7999816888943144;
+const CATS = [
+  {name:"LCE Time", color:"E2EFDA", theme:9},
+  {name:"Classes/Busy", color:"CFE0F3"},
+  {name:"Other", color:null},
+  {name:"Meetings", color:"FCE4D6", theme:5},
+];
+const CAT_BY = Object.fromEntries(CATS.map(c=>[c.name, c]));
+// Any category name (a workbook legend, a list's Type column, an older save) → one of the four, or null.
+function canonicalCat(name){
+  const n = String(name||"").toLowerCase().trim();
+  if(!n) return null;
+  if(/meeting|planning|\bplan\b|\biat\b/.test(n)) return "Meetings";
+  if(/\blce\b|^site$/.test(n)) return "LCE Time";
+  if(/class|busy/.test(n)) return "Classes/Busy";
+  if(n==="other") return "Other";
+  return null;
+}
+// A list's Type column only maps when it names a category or paint button exactly ("Club meetings" doesn't).
+const TYPE_NAMES = {"class":"Classes/Busy", "classes":"Classes/Busy", "classes/busy":"Classes/Busy", "busy":"Classes/Busy",
+  "site":"LCE Time", "lce time":"LCE Time", "lce":"LCE Time", "planning":"Meetings", "meeting":"Meetings", "meetings":"Meetings", "other":"Other"};
+function typeCat(type){ return TYPE_NAMES[String(type||"").toLowerCase().replace(/\s*\/\s*/g,"/").trim()] || null; }
+// Puts every block (from an opened workbook or an older save in this browser) on the four categories.
+function normalizeState(st){
+  for(const sh of (st.sheets||[])) if(sh.blocks) sh.blocks = sh.blocks.map(b=>{
+    const c = canonicalCat(b.cat) || "Other";
+    return {...b, cat:c, color:CAT_BY[c].color};
+  });
+  st.legend = clone(CATS); st.personalCat = "Other";
+  return st;
+}
+const COLOR_TOL = 6;   // Excel's theme-tint rounding is off by a few units at most
+// Office theme order as Excel indexes it: lt1, dk1, lt2, dk2, accent1–6, hlink, folHlink.
+const DEFAULT_THEME = ["FFFFFF","000000","E7E6E6","44546A","4472C4","ED7D31","A5A5A5","FFC000","5B9BD5","70AD47","0563C1","954F72"];
+// Legend cells sit in rows 5–20 (where the reader looks for them); notes go below, from row 22.
+const LEGEND_SLOTS = [["H",5,8],["J",5,8],["H",10,14],["J",10,14],["H",16,20],["J",16,20],["L",5,8],["L",10,14],["L",16,20],["N",5,8],["N",10,14],["N",16,20]];
+
+let idn = 0;
+function newId(){ return "b" + (++idn).toString(36) + Math.random().toString(36).slice(2,7); }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+
+/* ---------- formatting ---------- */
+function fmtTime(min){ const h=Math.floor(min/60)%24, m=min%60; return `${h%12||12}:${String(m).padStart(2,"0")} ${h>=12?"PM":"AM"}`; }
+function fmtRange(a,b){ const A=fmtTime(a), B=fmtTime(b); return (A.slice(-2)===B.slice(-2) ? A.slice(0,-3) : A) + " – " + B; }
+function fmtDur(min){ const h=Math.floor(min/60), m=min%60; return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`; }
+function canonCat(s){ return String(s||"").replace(/\s*\/\s*/g," / ").replace(/\s+/g," ").trim(); }
+
+/* ---------- tab names (Excel: max 31 chars, no []:*?/\ , unique) ---------- */
+function cleanTab(s){ return String(s||"").replace(/[\[\]:*?\/\\]/g," ").replace(/\s+/g," ").trim().replace(/^'+|'+$/g,"").slice(0,31).trim(); }
+function uniqueTab(base, taken){
+  const low = new Set(taken.map(t=>String(t).toLowerCase()));
+  base = base || "Person";
+  let t = base, n = 2;
+  while(low.has(t.toLowerCase())){ const suf=` (${n})`; t = base.slice(0,31-suf.length)+suf; n++; }
+  return t;
+}
+function deriveTab(full, taken){
+  const w = String(full||"").trim().split(/\s+/).filter(Boolean);
+  const base = w.length>=2 ? `${w[0]} ${w[w.length-1][0].toUpperCase()}` : (w[0]||"Person");
+  return uniqueTab(cleanTab(base), taken);
+}
+
+/* ---------- block editing (blocks never overlap within one person) ---------- */
+function sortBlocks(bs){ return bs.slice().sort((x,y)=>x.day-y.day || x.start-y.start); }
+function carve(blocks, day, a, b){
+  const out=[];
+  for(const x of blocks){
+    if(x.day!==day || x.end<=a || x.start>=b){ out.push(x); continue; }
+    if(x.start<a) out.push({...x, end:a});
+    if(x.end>b) out.push({...x, id: x.start<a ? newId() : x.id, start:b});
+  }
+  return out;
+}
+function sameKind(x, spec){
+  if((x.cat||null)!==(spec.cat||null)) return false;
+  return x.cat ? true : (x.color||null)===(spec.color||null);
+}
+// Paint [a,b) on a day. Overlapping blocks of the same category merge into it (keeping their label);
+// other overlapping blocks are trimmed back.
+function paintRange(blocks, day, a, b, spec){
+  const same = blocks.filter(x=>x.day===day && x.start<b && x.end>a && sameKind(x,spec));
+  let ns=a, ne=b, label=spec.label||"", id=spec.id||null;
+  for(const x of same){ ns=Math.min(ns,x.start); ne=Math.max(ne,x.end); if(!label && x.label) label=x.label; if(!id) id=x.id; }
+  if(!id) id=newId();
+  const kept = carve(blocks.filter(x=>!same.includes(x)), day, ns, ne);
+  const nb = {id, day, start:ns, end:ne, cat:spec.cat||null, color:spec.color||null, label};
+  return {blocks: sortBlocks([...kept, nb]), id};
+}
+function eraseRange(blocks, day, a, b){ return sortBlocks(carve(blocks, day, a, b)); }
+function overlapping(blocks, day, a, b){ return blocks.filter(x=>x.day===day && x.start<b && x.end>a); }
+
+/* ---------- new state ---------- */
+function newState(){
+  return {v:1, fileName:null, dirty:false, legend:clone(CATS), personalCat:"Other",
+    sheets:[{id:newId(), kind:"template"}, newPerson("Planning Meetings","Planning Meetings","planning")]};
+}
+function newPerson(tab, title, kind){ return {id:newId(), kind:kind||"person", tab, title:title||"", blocks:[], notes:"", keep:[]}; }
+
+/* ---------- reading cells ---------- */
+function isDate(v){ return Object.prototype.toString.call(v)==="[object Date]"; }
+function cellText(v){
+  if(v==null) return "";
+  if(typeof v==="string") return v;
+  if(typeof v==="number"||typeof v==="boolean") return String(v);
+  if(isDate(v)) return "";
+  if(v.richText) return v.richText.map(r=>r.text).join("");
+  if(v.formula||v.sharedFormula) return v.result!=null && typeof v.result!=="object" ? String(v.result) : "";
+  if(v.text!=null) return cellText(v.text);
+  return "";
+}
+function timeOf(v){
+  if(v==null||v==="") return null;
+  if(isDate(v)) return Math.round((v.getUTCHours()*3600000+v.getUTCMinutes()*60000+v.getUTCSeconds()*1000+v.getUTCMilliseconds())/60000)%1440;
+  if(typeof v==="number") return v>=0 && v<2 ? Math.round((v-Math.floor(v))*1440)%1440 : null;
+  if(typeof v==="object" && (v.formula||v.sharedFormula)) return timeOf(v.result);
+  if(typeof v==="object") return null;
+  const m = String(v).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m?\.?$/i) || String(v).trim().match(/^(\d{1,2}):(\d{2})$/);
+  if(!m) return null;
+  let h=+m[1]; const mm=+(m[2]||0); const ap=m[3]?m[3].toLowerCase():null;
+  if(h>23||mm>59) return null;
+  if(ap){ h=h%12; if(ap==="p") h+=12; } else if(h>=1 && h<=7) h+=12;   // "2:00" on a school-day grid means 2 PM
+  return h*60+mm;
+}
+function hexToHsl(hex){
+  const r=parseInt(hex.slice(0,2),16)/255, g=parseInt(hex.slice(2,4),16)/255, b=parseInt(hex.slice(4,6),16)/255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), l=(mx+mn)/2; let h=0, s=0;
+  if(mx!==mn){ const d=mx-mn; s = l>0.5 ? d/(2-mx-mn) : d/(mx+mn);
+    h = mx===r ? (g-b)/d+(g<b?6:0) : mx===g ? (b-r)/d+2 : (r-g)/d+4; h/=6; }
+  return [h,s,l];
+}
+function hslToHex(h,s,l){
+  const f = (p,q,t)=>{ if(t<0)t+=1; if(t>1)t-=1; if(t<1/6) return p+(q-p)*6*t; if(t<1/2) return q; if(t<2/3) return p+(q-p)*(2/3-t)*6; return p; };
+  let r,g,b; if(s===0){ r=g=b=l; } else { const q=l<0.5?l*(1+s):l+s-l*s, p=2*l-q; r=f(p,q,h+1/3); g=f(p,q,h); b=f(p,q,h-1/3); }
+  return [r,g,b].map(x=>Math.round(x*255).toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+function applyTint(hex, tint){
+  if(!tint) return hex.toUpperCase();
+  const [h,s,l]=hexToHsl(hex);
+  return hslToHex(h, s, tint<0 ? l*(1+tint) : l*(1-tint)+tint);
+}
+function readTheme(wb){
+  const out = DEFAULT_THEME.slice();
+  const th = wb && wb._themes ? (wb._themes.theme1 || Object.values(wb._themes)[0]) : null;
+  if(typeof th==="string"){
+    ["lt1","dk1","lt2","dk2","accent1","accent2","accent3","accent4","accent5","accent6","hlink","folHlink"].forEach((n,i)=>{
+      const m = th.match(new RegExp("<a:"+n+">([\\s\\S]*?)</a:"+n+">"));
+      if(!m) return;
+      const c = m[1].match(/srgbClr val="([0-9A-Fa-f]{6})"/) || m[1].match(/lastClr="([0-9A-Fa-f]{6})"/);
+      if(c) out[i]=c[1].toUpperCase();
+    });
+  }
+  return out;
+}
+function fillColor(cell, theme){
+  const f = cell.fill;
+  if(!f || f.type!=="pattern" || !f.pattern || f.pattern==="none") return null;
+  const c = f.fgColor; if(!c) return null;
+  let hex = null;
+  if(c.argb) hex = String(c.argb).slice(-6).toUpperCase();
+  else if(c.theme!=null && theme[c.theme]) hex = applyTint(theme[c.theme], c.tint||0);
+  if(!hex || hex==="FFFFFF") return null;   // white fill = no fill
+  return hex;
+}
+function colorDist(a,b){ let d=0; for(let i=0;i<6;i+=2) d+=Math.abs(parseInt(a.slice(i,i+2),16)-parseInt(b.slice(i,i+2),16)); return d; }
+
+/* ---------- A1 helpers ---------- */
+function colNum(s){ let n=0; for(const ch of s.toUpperCase()) n=n*26+(ch.charCodeAt(0)-64); return n; }
+function colLetters(n){ let s=""; while(n>0){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=Math.floor((n-1)/26); } return s; }
+function addr(r,c){ return colLetters(c)+r; }
+function decodeAddr(a){ const m=/^\$?([A-Z]+)\$?(\d+)$/i.exec(String(a)); return m ? {c:colNum(m[1]), r:+m[2]} : null; }
+function decodeRange(s){ const [p,q]=String(s).split(":"); const A=decodeAddr(p), B=decodeAddr(q||p); if(!A||!B) return null;
+  return {top:Math.min(A.r,B.r), bottom:Math.max(A.r,B.r), left:Math.min(A.c,B.c), right:Math.max(A.c,B.c)}; }
+function mergesOf(ws){
+  let list = [];
+  try{ list = (ws.model.merges||[]).map(decodeRange).filter(Boolean); }catch(e){ list = []; }
+  const master = new Map(), slave = new Set();
+  for(const m of list){
+    master.set(m.top+":"+m.left, m);
+    for(let r=m.top;r<=m.bottom;r++) for(let c=m.left;c<=m.right;c++) if(r!==m.top||c!==m.left) slave.add(r+":"+c);
+  }
+  return {list, master, slave};
+}
+// Plain JSON-safe copy of a cell's value (so it survives saving in the browser).
+function ser(cell){
+  const v = cell.value;
+  if(v==null) return null;
+  if(typeof v==="string"||typeof v==="number"||typeof v==="boolean") return v;
+  if(isDate(v)) return {date:v.toISOString()};
+  if(v.richText) return v.richText.map(x=>x.text).join("");
+  if(v.formula||v.sharedFormula){
+    let f = null; try{ f = cell.formula; }catch(e){}
+    f = f || v.formula; if(!f) return null;
+    const out = {formula:f};
+    if(v.result!=null && typeof v.result!=="object") out.result=v.result;
+    return out;
+  }
+  if(v.hyperlink) return v.text!=null ? cellText(v.text) : String(v.hyperlink);
+  return null;
+}
+function deser(v){
+  if(v && typeof v==="object"){
+    if(v.date) return new Date(v.date);
+    if(v.formula) return v.result!=null ? {formula:v.formula, result:v.result} : {formula:v.formula};
+  }
+  return v;
+}
+
+/* ---------- finding the grid on a tab ---------- */
+function txt(ws,r,c){ return cellText(ws.getCell(r,c).value).trim(); }
+function detectGrid(ws){
+  for(let r=1;r<=10;r++) for(let c=2;c<=8;c++){
+    if(!/^mon/i.test(txt(ws,r,c))) continue;
+    let n=1;
+    while(n<6 && txt(ws,r,c+n).toLowerCase().startsWith(DAYS[n].slice(0,3).toLowerCase())) n++;
+    if(n<5) continue;
+    const timeCol=c-1, rows=[]; let last=-1;
+    const maxR = Math.min(ws.rowCount||0, 400);
+    for(let rr=r+1; rr<=maxR; rr++){
+      const t=timeOf(ws.getCell(rr,timeCol).value);
+      if(t==null || t<=last) continue;
+      rows.push({r:rr,t}); last=t;
+    }
+    if(rows.length<4) continue;
+    return {headerRow:r, firstCol:c, nDays:n, timeCol, timeRows:rows};
+  }
+  return null;
+}
+function rowClock(g){
+  const known = new Map(g.timeRows.map(x=>[x.r,x.t]));
+  const first = g.timeRows[0].r, last = g.timeRows[g.timeRows.length-1].r;
+  const start = new Map(); let prev = null;
+  for(let r=first;r<=last;r++){ const t = known.has(r) ? known.get(r) : prev+15; start.set(r,t); prev=t; }
+  const n = g.timeRows.length, lastStep = n>1 ? g.timeRows[n-1].t - g.timeRows[n-2].t : 15;
+  return {first, last, start, endOf: r => start.has(r+1) ? start.get(r+1) : start.get(r) + (r===last ? lastStep : 15)};
+}
+function readLegendCells(ws, g, mg, theme){
+  const lastCol = g.firstCol+g.nDays-1, out=[];
+  for(let r=g.headerRow+1; r<=g.headerRow+18; r++) for(let c=lastCol+1; c<=lastCol+8; c++){
+    if(mg.slave.has(r+":"+c)) continue;
+    const cell = ws.getCell(r,c);
+    const v = cell.value;
+    if(v && typeof v==="object" && (v.formula||v.sharedFormula)) continue;
+    const t = cellText(v).trim();
+    if(!t || t.length>40) continue;
+    const color = fillColor(cell, theme);
+    if(!mg.master.has(r+":"+c) && !color) continue;
+    out.push({name:t, color, r, c});
+  }
+  // Read in the same slot order the legend is written in (H5, J5, H10, J10, H16, J16, L5, …).
+  const rank = L => { const i = LEGEND_SLOTS.findIndex(([col,r0])=>colNum(col)===L.c && r0===L.r); return i>=0 ? i : 100+L.r*100+L.c; };
+  return out.sort((a,b)=>rank(a)-rank(b));
+}
+function isTemplateName(n){ return /^template$/i.test(String(n).trim()); }
+
+/* ---------- read a whole workbook ---------- */
+function parseWorkbook(wb){
+  const theme = readTheme(wb);
+  const report = {people:0, planning:false, legend:[], checks:[], skipped:[], kept:[], odd:0};
+  const infos = wb.worksheets.map(ws=>{ const g=detectGrid(ws); return {ws, name:ws.name, g, mg: mergesOf(ws)}; });
+
+  // Pass 1: legend (Template first, then each tab's own legend for extra entries)
+  const legend=[], lmap=new Map();
+  const grids = infos.filter(i=>i.g);
+  const ordered = [...grids.filter(i=>isTemplateName(i.name)), ...grids.filter(i=>!isTemplateName(i.name))];
+  for(const i of ordered){
+    i.legendCells = readLegendCells(i.ws, i.g, i.mg, theme);
+    for(const L of i.legendCells){
+      const n = canonCat(L.name), k = n.toLowerCase();
+      if(!n || lmap.has(k)) continue;
+      if(!L.color && legend.some(x=>!x.color)) continue;   // only one "no fill" category (Classes / Busy)
+      // In Excel the fill color is what marks a category, so two names with one color are one category.
+      const twin = L.color && legend.find(x=>x.color && colorDist(x.color, L.color)<=COLOR_TOL);
+      if(twin){
+        lmap.set(k, twin);
+        report.checks.push({tab:i.name, text:`The legend entry “${n}” has the same color as “${twin.name}”, so those blocks are treated as ${twin.name}. Their labels are unchanged.`});
+        continue;
+      }
+      const e = {name:n, color:L.color}; lmap.set(k,e); legend.push(e);
+    }
+  }
+  if(!legend.length) DEFAULT_LEGEND.forEach(d=>legend.push({...d}));
+  let personal = legend.find(l=>!l.color);
+  if(!personal){ personal = {name:"Classes / Busy", color:null}; legend.splice(Math.min(2,legend.length),0,personal); }
+  const matchCat = (color, preferName) => {
+    if(preferName){ const L = lmap.get(preferName.toLowerCase()); return L && L.color ? L : null; }
+    let best=null, bd=1e9;
+    for(const L of legend){ if(!L.color) continue; const d=colorDist(color,L.color); if(d<bd){ bd=d; best=L; } }
+    return best && bd<=COLOR_TOL ? best : null;
+  };
+
+  // Pass 2: tabs. Each tab is a weekly grid, a list of rows (Person, Day, Start, End, Type, Note), or something else.
+  for(const i of infos) if(!i.g) i.rows = detectRows(i.ws, i.mg);
+  const rowTabs = infos.filter(i=>i.rows);
+  const tabPerPerson = rowTabs.length>=2;   // several list tabs = one tab per person; a single one may hold everyone
+  const taken = infos.map(i=>i.name);
+  const toBlocks = rowsToBlocker(legend, lmap, personal.name, report);
+  const sheets=[];
+  for(const i of infos){
+    if(i.rows){
+      report.fromRows = true;
+      const {rows, extra, dupes} = i.rows;
+      if(dupes) report.checks.push({tab:i.name, text:`${dupes} repeated row${dupes===1?" was":"s were"} read only once.`});
+      const groups = tabPerPerson ? [rows] : groupByName(rows);
+      if(groups.length===1){
+        const p = newPerson(i.name, commonName(rows), "person");
+        p.blocks = toBlocks(rows, i.name); p.notes = extra.join("\n");
+        sheets.push(p); report.people++;
+      } else {
+        for(const g of groups){
+          const name = g[0].person || "";
+          if(!name){ report.checks.push({tab:i.name, text:`${g.length} row${g.length===1?" has":"s have"} no name in the person column and ${g.length===1?"was":"were"} left out.`}); continue; }
+          const tab = deriveTab(name, taken); taken.push(tab);
+          const p = newPerson(tab, name, "person");
+          p.blocks = toBlocks(g, tab);
+          sheets.push(p); report.people++;
+        }
+        if(extra.length) report.checks.push({tab:i.name, text:`Some text on this tab isn't a schedule row and was left out (for example “${extra[0].slice(0,60)}”).`});
+      }
+      continue;
+    }
+    if(!i.g){
+      const o = readOther(i.ws, i.mg);
+      if(o.cells.length){ sheets.push({id:newId(), kind:"other", tab:i.name, ...o}); report.kept.push(i.name); }
+      else report.skipped.push(i.name);
+      continue;
+    }
+    if(isTemplateName(i.name)){ sheets.push({id:newId(), kind:"template"}); continue; }
+    const p = readGridTab(i, theme, personal.name, matchCat, report);
+    p.kind = /planning\s*meeting/i.test(i.name) ? "planning" : "person";
+    if(p.kind==="planning") report.planning=true; else report.people++;
+    sheets.push(p);
+  }
+  const retyped = Object.entries(report.retyped||{});
+  if(retyped.length) report.checks.unshift({tab:"Types", text:`Types that don't match a category were filed under Other, with the type kept as the block's label: ${retyped.map(([t,n])=>`${t} (${n})`).join(", ")}.`});
+  if(report.fromRows) report.checks.unshift({tab:"Layout", text:"This workbook lists schedules as rows. Save workbook creates a new file in the weekly-grid layout (a grid tab per person); the original file isn't changed."});
+  report.legend = clone(CATS);
+  return {state:normalizeState({v:1, fileName:null, dirty:false, legend, personalCat:personal.name, sheets}), report};
+}
+function readGridTab(i, theme, personal, matchCat, report){
+  const {ws, g, mg} = i, lastCol = g.firstCol+g.nDays-1, clk = rowClock(g);
+  const legendSet = new Set((i.legendCells||[]).map(L=>L.r+":"+L.c));
+  // A tab's own legend wins when two categories share a color across tabs.
+  const own = (i.legendCells||[]).filter(L=>L.color);
+  const matchOwn = color => {
+    let best=null, bd=1e9;
+    for(const L of own){ const d=colorDist(color,L.color); if(d<bd){ bd=d; best=L; } }
+    if(!best || bd>COLOR_TOL) return matchCat(color);
+    return matchCat(color, canonCat(best.name)) || matchCat(color);
+  };
+  // heading (e.g. B1)
+  let title="", titleKey=null;
+  for(let r=1;r<g.headerRow && !title;r++) for(let c=g.firstCol;c<=lastCol;c++){
+    if(mg.slave.has(r+":"+c)) continue;
+    const t = txt(ws,r,c); if(t){ title=t; titleKey=r+":"+c; break; }
+  }
+  if(/^name$/i.test(title)) title="";
+  const blocks=[], keep=[], notes=[], odd=[];
+  const inGrid = (r,c) => r>g.headerRow && r<=clk.last && c>=g.firstCol && c<=lastCol;
+  for(let d=0; d<g.nDays; d++){
+    const c = g.firstCol+d; let prev=null;
+    for(let r=clk.first; r<=clk.last; r++){
+      if(mg.slave.has(r+":"+c)) continue;
+      const cell = ws.getCell(r,c), v = cell.value;
+      if(v && typeof v==="object" && (v.formula||v.sharedFormula)){   // e.g. an hours total typed into the grid
+        const s = ser(cell); if(s!=null) keep.push({addr:addr(r,c), value:s});
+        prev=null; continue;
+      }
+      const text = cellText(v).replace(/\s+/g," ").trim();
+      const color = fillColor(cell, theme);
+      if(!text && !color){ prev=null; continue; }
+      const m = mg.master.get(r+":"+c);
+      const bottom = m ? Math.min(m.bottom, clk.last) : r;
+      let start = Math.floor(clk.start.get(r)/15)*15, end = Math.ceil(clk.endOf(bottom)/15)*15;
+      start = Math.max(START, Math.min(start, END-15));
+      end = Math.min(END, Math.max(end, start+15));
+      let cat = personal, bcolor = null;
+      if(color){ const L = matchOwn(color); if(L){ cat=L.name; bcolor=L.color; } else { cat=null; bcolor=color; odd.push({d,start,end}); } }
+      if(prev && !text && prev.end===start && prev.cat===cat && prev.color===bcolor){ prev.end=end; r=bottom; continue; }
+      if(prev && start<prev.end) start=prev.end;
+      if(end<=start){ r=bottom; continue; }
+      // a cell that just repeats its category ("Class") is an unlabeled block (that's how one is saved)
+      const flat = x => String(x).replace(/\s+/g,"").toLowerCase();
+      const label = cat && flat(text)===flat(cat) ? "" : text;
+      const b = {id:newId(), day:d, start, end, cat, color:bcolor, label};
+      blocks.push(b); prev=b; r=bottom;
+    }
+  }
+  // everything else on the tab: notes (text) and kept cells (formulas, numbers)
+  ws.eachRow({includeEmpty:false}, (row, r)=>{
+    row.eachCell({includeEmpty:false}, (cell, c)=>{
+      const k = r+":"+c;
+      if(mg.slave.has(k) || legendSet.has(k) || k===titleKey) return;
+      if(r===g.headerRow && c>=g.firstCol && c<=lastCol) return;
+      if(c===g.timeCol && r>g.headerRow && r<=clk.last) return;
+      if(inGrid(r,c)) return;
+      const s = ser(cell);
+      if(s==null) return;
+      if(typeof s==="string"){ if(s.trim()) notes.push(s.trim()); }
+      else keep.push({addr:addr(r,c), value:s});
+    });
+  });
+  if(odd.length){
+    report.odd += odd.length;
+    const ex = odd.slice(0,2).map(o=>`${DAY_SHORT[o.d]} ${fmtRange(o.start,o.end)}`).join(", ");
+    report.checks.push({tab:i.name, text:`${odd.length===1?"A block":odd.length+" blocks"} (${ex}${odd.length>2?", …":""}) ${odd.length===1?"uses":"use"} a color that isn't in the legend, so ${odd.length===1?"it was":"they were"} filed under Other.`});
+  }
+  const tabFirst = String(i.name).split(/\s+/)[0].replace(/[^a-zÀ-ɏ]/gi,"").toLowerCase();
+  if(title && tabFirst.length>1 && !title.toLowerCase().includes(tabFirst))
+    report.checks.push({tab:i.name, text:`The heading says “${title}”, which doesn't match the tab name. Check that this is the right person.`});
+  return {id:newId(), kind:"person", tab:i.name, title, blocks:sortBlocks(blocks), notes:notes.join("\n"), keep};
+}
+function readOther(ws, mg){
+  const cells=[];
+  ws.eachRow({includeEmpty:false}, (row,r)=>row.eachCell({includeEmpty:false}, (cell,c)=>{
+    if(mg.slave.has(r+":"+c)) return;
+    const s = ser(cell); if(s==null || s==="") return;
+    cells.push({addr:addr(r,c), value:s});
+  }));
+  const merges = mg.list.map(m=>addr(m.top,m.left)+":"+addr(m.bottom,m.right));
+  const widths = {};
+  try{ (ws.columns||[]).forEach((col,ix)=>{ if(col && col.width) widths[ix+1]=col.width; }); }catch(e){}
+  return {cells, merges, widths};
+}
+
+/* ---------- list-style tabs: one row per block ----------
+   Person | Day | Start | End | Type | Note, with or without a header row.
+   Either one tab per person (like the S27 workbook) or everyone on one tab. */
+const DAY_NAMES = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
+function dayOf(v){
+  const s = cellText(v).trim().toLowerCase().replace(/\.$/,"");
+  if(!/^[a-z]+$/.test(s)) return -1;
+  if(s==="th") return 3;
+  if(s.length<3) return -1;
+  // "Mon", "Monday", "Tues", "Thurs", "Weds"…
+  return DAY_NAMES.findIndex(d=>d.startsWith(s) || (s.length<=5 && s.startsWith(d.slice(0,3))));
+}
+function sheetCells(ws, mg){
+  const vals=[]; let maxR=0, maxC=0;
+  ws.eachRow({includeEmpty:false}, (row, r)=>row.eachCell({includeEmpty:false}, (cell, c)=>{
+    if(mg.slave.has(r+":"+c)) return;
+    (vals[r] = vals[r] || [])[c] = cell.value; maxR=Math.max(maxR,r); maxC=Math.max(maxC,c);
+  }));
+  return {get:(r,c)=> (vals[r] && vals[r][c]!=null) ? vals[r][c] : null, maxR, maxC};
+}
+function detectRows(ws, mg){
+  const t = sheetCells(ws, mg); if(!t.maxR) return null;
+  const tx = (r,c)=> c ? cellText(t.get(r,c)).replace(/\s+/g," ").trim() : "";
+  const H = {person:/^(person|name|student|coordinator)$/, day:/^days?$/, start:/^(start|from|start time|begins?)$/,
+             end:/^(end|to|end time|ends?)$/, type:/^(type|category|kind)$/, note:/^(notes?|label|description)$/};
+  const groups=[];
+  // 1. a header row that names the columns
+  for(let r=1; r<=Math.min(6,t.maxR) && !groups.length; r++){
+    const map={};
+    for(let c=1;c<=t.maxC;c++){ const v=tx(r,c).toLowerCase(); for(const [k,re] of Object.entries(H)) if(!map[k] && re.test(v)) map[k]=c; }
+    if(map.day && map.start && map.end) groups.push({person:map.person||0, day:map.day, start:map.start, end:map.end, type:map.type||0, note:map.note||0, from:r+1, header:r});
+  }
+  // 2. otherwise: columns that read Day, Start time, End time (repeated copies side by side are fine)
+  if(!groups.length){
+    for(let c=1;c<=t.maxC-2;c++){
+      let hits=0;
+      for(let r=1;r<=t.maxR;r++) if(dayOf(t.get(r,c))>=0 && timeOf(t.get(r,c+1))!=null && timeOf(t.get(r,c+2))!=null) hits++;
+      if(hits) groups.push({person:c>1?c-1:0, day:c, start:c+1, end:c+2, type:c+3, note:c+4, from:1});
+    }
+    for(const g of groups) for(const o of groups) if(o!==g){
+      if(g.person && (g.person===o.end || g.person===o.type || g.person===o.note)) g.person=0;
+      if(g.type===o.person || g.type===o.day) g.type=0;
+      if(g.note===o.person || g.note===o.day) g.note=0;
+    }
+  }
+  if(!groups.length) return null;
+  const rows=[], used=new Set(), seen=new Set(); let dupes=0;
+  for(const g of groups){
+    const cols=[g.person,g.day,g.start,g.end,g.type,g.note].filter(Boolean);
+    if(g.header) cols.forEach(c=>used.add(g.header+":"+c));
+    for(let r=g.from; r<=t.maxR; r++){
+      const d=dayOf(t.get(r,g.day)), s=timeOf(t.get(r,g.start)), e=timeOf(t.get(r,g.end));
+      if(d<0 || s==null || e==null) continue;
+      cols.forEach(c=>used.add(r+":"+c));
+      const row = {person:tx(r,g.person), d, s, e, type:tx(r,g.type), note:tx(r,g.note)};
+      const key = [row.person.toLowerCase(), d, s, e, row.type.toLowerCase(), row.note.toLowerCase()].join("|");
+      if(seen.has(key)){ dupes++; continue; }
+      seen.add(key); rows.push(row);
+    }
+  }
+  if(!rows.length) return null;
+  const extra=[];   // e.g. "Notes: …" typed under the rows
+  for(let r=1;r<=t.maxR;r++) for(let c=1;c<=t.maxC;c++){ if(used.has(r+":"+c)) continue; const v=tx(r,c); if(v) extra.push(v); }
+  return {rows, extra, dupes};
+}
+function groupByName(rows){
+  const m = new Map();
+  for(const r of rows){ const k=r.person.toLowerCase(); if(!m.has(k)) m.set(k, []); m.get(k).push(r); }
+  return [...m.values()];
+}
+function commonName(rows){
+  const n = new Map(); for(const r of rows) if(r.person) n.set(r.person, (n.get(r.person)||0)+1);
+  const top = [...n.entries()].sort((a,b)=>b[1]-a[1])[0];
+  return top ? top[0] : "";
+}
+// Turns rows into blocks on the 8 AM – 9 PM, Monday–Saturday grid, and notes anything that didn't fit.
+function rowsToBlocker(legend, lmap, personalName, report){
+  return (rows, tab) => {
+    let blocks=[], clipped=0, sunday=0, backwards=0, overlaps=0;
+    for(const r of rows.slice().sort((a,b)=>a.d-b.d || a.s-b.s)){
+      if(r.d===6){ sunday++; continue; }
+      let s=Math.floor(r.s/15)*15, e=Math.ceil(r.e/15)*15;
+      if(e<=s){ backwards++; continue; }
+      const os=s, oe=e;
+      s = Math.max(START, Math.min(s, END-15)); e = Math.min(END, Math.max(e, s+15));
+      if(s!==os || e!==oe) clipped++;
+      const tname = canonCat(r.type), known = typeCat(tname);
+      const L = CAT_BY[known || "Other"]; let label = r.note;
+      if(!known){
+        if(tname){ label = r.note ? `${tname} – ${r.note}` : tname; report.retyped = report.retyped || {}; report.retyped[tname] = (report.retyped[tname]||0)+1; }
+      }
+      if(overlapping(blocks, r.d, s, e).length) overlaps++;
+      blocks = paintRange(blocks, r.d, s, e, {cat:L.name, color:L.color, label}).blocks;
+    }
+    const say = (n, one, many)=>{ if(n) report.checks.push({tab, text: n===1 ? one : many.replace("#", n)}); };
+    say(sunday, "A Sunday row was left out (the grid is Monday–Saturday).", "# Sunday rows were left out (the grid is Monday–Saturday).");
+    say(clipped, "A block ran outside 8 AM – 9 PM and was trimmed to fit.", "# blocks ran outside 8 AM – 9 PM and were trimmed to fit.");
+    say(backwards, "A row ends before it starts and was left out.", "# rows end before they start and were left out.");
+    say(overlaps, "A row overlapped another one; the later row was laid over the earlier one.", "# rows overlapped others; later rows were laid over earlier ones.");
+    return blocks;
+  };
+}
+
+/* ---------- write a whole workbook ---------- */
+function solid(hex){ return {type:"pattern", pattern:"solid", fgColor:{argb:"FF"+hex}}; }
+function fillFor(cat){
+  if(!cat || !cat.color) return undefined;   // Other: no fill
+  return cat.theme!=null ? {type:"pattern", pattern:"solid", fgColor:{theme:cat.theme, tint:TINT80}} : solid(cat.color);
+}
+function restyle(cell, extra){ const st = Object.assign({}, cell.style||{}, extra); for(const k of Object.keys(st)) if(st[k]===undefined) delete st[k]; cell.style = st; }
+// The current Office color theme (Accent 2 = orange, Accent 6 = green). ExcelJS would otherwise write the
+// Office 2007 theme, where those accents are red and orange. Built from ExcelJS's own theme (MIT).
+const OFFICE_THEME_XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Office Theme\"><a:themeElements><a:clrScheme name=\"Office\"><a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"44546A\"/></a:dk2><a:lt2><a:srgbClr val=\"E7E6E6\"/></a:lt2><a:accent1><a:srgbClr val=\"4472C4\"/></a:accent1><a:accent2><a:srgbClr val=\"ED7D31\"/></a:accent2><a:accent3><a:srgbClr val=\"A5A5A5\"/></a:accent3><a:accent4><a:srgbClr val=\"FFC000\"/></a:accent4><a:accent5><a:srgbClr val=\"5B9BD5\"/></a:accent5><a:accent6><a:srgbClr val=\"70AD47\"/></a:accent6><a:hlink><a:srgbClr val=\"0563C1\"/></a:hlink><a:folHlink><a:srgbClr val=\"954F72\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Office\"><a:majorFont><a:latin typeface=\"Calibri Light\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/><a:font script=\"Jpan\" typeface=\"ＭＳ Ｐゴシック\"/><a:font script=\"Hang\" typeface=\"맑은 고딕\"/><a:font script=\"Hans\" typeface=\"宋体\"/><a:font script=\"Hant\" typeface=\"新細明體\"/><a:font script=\"Arab\" typeface=\"Times New Roman\"/><a:font script=\"Hebr\" typeface=\"Times New Roman\"/><a:font script=\"Thai\" typeface=\"Tahoma\"/><a:font script=\"Ethi\" typeface=\"Nyala\"/><a:font script=\"Beng\" typeface=\"Vrinda\"/><a:font script=\"Gujr\" typeface=\"Shruti\"/><a:font script=\"Khmr\" typeface=\"MoolBoran\"/><a:font script=\"Knda\" typeface=\"Tunga\"/><a:font script=\"Guru\" typeface=\"Raavi\"/><a:font script=\"Cans\" typeface=\"Euphemia\"/><a:font script=\"Cher\" typeface=\"Plantagenet Cherokee\"/><a:font script=\"Yiii\" typeface=\"Microsoft Yi Baiti\"/><a:font script=\"Tibt\" typeface=\"Microsoft Himalaya\"/><a:font script=\"Thaa\" typeface=\"MV Boli\"/><a:font script=\"Deva\" typeface=\"Mangal\"/><a:font script=\"Telu\" typeface=\"Gautami\"/><a:font script=\"Taml\" typeface=\"Latha\"/><a:font script=\"Syrc\" typeface=\"Estrangelo Edessa\"/><a:font script=\"Orya\" typeface=\"Kalinga\"/><a:font script=\"Mlym\" typeface=\"Kartika\"/><a:font script=\"Laoo\" typeface=\"DokChampa\"/><a:font script=\"Sinh\" typeface=\"Iskoola Pota\"/><a:font script=\"Mong\" typeface=\"Mongolian Baiti\"/><a:font script=\"Viet\" typeface=\"Times New Roman\"/><a:font script=\"Uigh\" typeface=\"Microsoft Uighur\"/><a:font script=\"Geor\" typeface=\"Sylfaen\"/></a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/><a:font script=\"Jpan\" typeface=\"ＭＳ Ｐゴシック\"/><a:font script=\"Hang\" typeface=\"맑은 고딕\"/><a:font script=\"Hans\" typeface=\"宋体\"/><a:font script=\"Hant\" typeface=\"新細明體\"/><a:font script=\"Arab\" typeface=\"Arial\"/><a:font script=\"Hebr\" typeface=\"Arial\"/><a:font script=\"Thai\" typeface=\"Tahoma\"/><a:font script=\"Ethi\" typeface=\"Nyala\"/><a:font script=\"Beng\" typeface=\"Vrinda\"/><a:font script=\"Gujr\" typeface=\"Shruti\"/><a:font script=\"Khmr\" typeface=\"DaunPenh\"/><a:font script=\"Knda\" typeface=\"Tunga\"/><a:font script=\"Guru\" typeface=\"Raavi\"/><a:font script=\"Cans\" typeface=\"Euphemia\"/><a:font script=\"Cher\" typeface=\"Plantagenet Cherokee\"/><a:font script=\"Yiii\" typeface=\"Microsoft Yi Baiti\"/><a:font script=\"Tibt\" typeface=\"Microsoft Himalaya\"/><a:font script=\"Thaa\" typeface=\"MV Boli\"/><a:font script=\"Deva\" typeface=\"Mangal\"/><a:font script=\"Telu\" typeface=\"Gautami\"/><a:font script=\"Taml\" typeface=\"Latha\"/><a:font script=\"Syrc\" typeface=\"Estrangelo Edessa\"/><a:font script=\"Orya\" typeface=\"Kalinga\"/><a:font script=\"Mlym\" typeface=\"Kartika\"/><a:font script=\"Laoo\" typeface=\"DokChampa\"/><a:font script=\"Sinh\" typeface=\"Iskoola Pota\"/><a:font script=\"Mong\" typeface=\"Mongolian Baiti\"/><a:font script=\"Viet\" typeface=\"Arial\"/><a:font script=\"Uigh\" typeface=\"Microsoft Uighur\"/><a:font script=\"Geor\" typeface=\"Sylfaen\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Office\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"50000\"/><a:satMod val=\"300000\"/></a:schemeClr></a:gs><a:gs pos=\"35000\"><a:schemeClr val=\"phClr\"><a:tint val=\"37000\"/><a:satMod val=\"300000\"/></a:schemeClr></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:tint val=\"15000\"/><a:satMod val=\"350000\"/></a:schemeClr></a:gs></a:gsLst><a:lin ang=\"16200000\" scaled=\"1\"/></a:gradFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"100000\"/><a:shade val=\"100000\"/><a:satMod val=\"130000\"/></a:schemeClr></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:tint val=\"50000\"/><a:shade val=\"100000\"/><a:satMod val=\"350000\"/></a:schemeClr></a:gs></a:gsLst><a:lin ang=\"16200000\" scaled=\"0\"/></a:gradFill></a:fillStyleLst><a:lnStyleLst><a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"phClr\"><a:shade val=\"95000\"/><a:satMod val=\"105000\"/></a:schemeClr></a:solidFill><a:prstDash val=\"solid\"/></a:ln><a:ln w=\"25400\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:prstDash val=\"solid\"/></a:ln><a:ln w=\"38100\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:prstDash val=\"solid\"/></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst><a:outerShdw blurRad=\"40000\" dist=\"20000\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"38000\"/></a:srgbClr></a:outerShdw></a:effectLst></a:effectStyle><a:effectStyle><a:effectLst><a:outerShdw blurRad=\"40000\" dist=\"23000\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"35000\"/></a:srgbClr></a:outerShdw></a:effectLst></a:effectStyle><a:effectStyle><a:effectLst><a:outerShdw blurRad=\"40000\" dist=\"23000\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"35000\"/></a:srgbClr></a:outerShdw></a:effectLst><a:scene3d><a:camera prst=\"orthographicFront\"><a:rot lat=\"0\" lon=\"0\" rev=\"0\"/></a:camera><a:lightRig rig=\"threePt\" dir=\"t\"><a:rot lat=\"0\" lon=\"0\" rev=\"1200000\"/></a:lightRig></a:scene3d><a:sp3d><a:bevelT w=\"63500\" h=\"25400\"/></a:sp3d></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"40000\"/><a:satMod val=\"350000\"/></a:schemeClr></a:gs><a:gs pos=\"40000\"><a:schemeClr val=\"phClr\"><a:tint val=\"45000\"/><a:shade val=\"99000\"/><a:satMod val=\"350000\"/></a:schemeClr></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:shade val=\"20000\"/><a:satMod val=\"255000\"/></a:schemeClr></a:gs></a:gsLst><a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\"/></a:path></a:gradFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"80000\"/><a:satMod val=\"300000\"/></a:schemeClr></a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:shade val=\"30000\"/><a:satMod val=\"200000\"/></a:schemeClr></a:gs></a:gsLst><a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"50000\" r=\"50000\" b=\"50000\"/></a:path></a:gradFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults><a:spDef><a:spPr/><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></a:style></a:spDef><a:lnDef><a:spPr/><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></a:style></a:lnDef></a:objectDefaults><a:extraClrSchemeLst/></a:theme>";
+// A–Z by the first name on the tab (what you see in Excel, e.g. "Abby C", "AJ"); ties go to the rest of the tab name.
+function byFirstName(a, b){
+  const tab = s => String(s.tab || s.title || "").trim();
+  const first = s => tab(s).split(/\s+/)[0] || "";
+  const cmp = (x, y) => x.localeCompare(y, undefined, {sensitivity:"base", numeric:true});
+  return cmp(first(a), first(b)) || cmp(tab(a), tab(b)) || cmp(String(a.title||""), String(b.title||""));
+}
+function buildWorkbook(ExcelJS, st){
+  const wb = new ExcelJS.Workbook();
+  wb._themes = {theme1: OFFICE_THEME_XML};   // so theme colors look like they do in Excel today
+  wb.creator = "SCSJ Schedule Planner"; wb.created = new Date();
+  const used = [];
+  const nameFor = t => { const n = uniqueTab(cleanTab(t)||"Sheet", used); used.push(n); return n; };
+  // Tab order: Template, then other tabs (Planning Meetings, a names list…) as they were,
+  // then everyone's tab A–Z by first name.
+  const tpl = st.sheets.filter(s=>s.kind==="template").slice(0,1);
+  if(!tpl.length) tpl.push({kind:"template"});
+  const rest = st.sheets.filter(s=>s.kind!=="template" && s.kind!=="person");
+  const people = st.sheets.filter(s=>s.kind==="person").sort(byFirstName);
+  const list = [...tpl, ...rest, ...people];
+  for(const s of list){
+    if(s.kind==="template") writeGrid(wb, nameFor("Template"), {title:"Name", blocks:[], notes:"", keep:[]}, st);
+    else if(s.kind==="other") writeOther(wb, nameFor(s.tab), s);
+    else writeGrid(wb, nameFor(s.tab), s, st);
+  }
+  return wb;
+}
+function writeGrid(wb, name, p, st){
+  // Row 1: the person's name, centered across the grid. Row 2: the days. Times start in row 3.
+  const HEAD = 2, FIRST = 3;
+  const ws = wb.addWorksheet(name, {views:[{state:"frozen", xSplit:1, ySplit:HEAD}]});
+  ws.getColumn(1).width = 10;
+  for(let c=2;c<=7;c++) ws.getColumn(c).width = 16;
+  ws.getColumn(8).width = 24; ws.getColumn(9).width = 2; ws.getColumn(10).width = 24; ws.getColumn(11).width = 2; ws.getColumn(12).width = 24; ws.getColumn(13).width = 2; ws.getColumn(14).width = 24;
+  ws.mergeCells("B1:F1");
+  const t = ws.getCell("B1"); t.value = p.title || name; t.font = {bold:true, size:14};
+  t.alignment = {horizontal:"center", vertical:"middle"};
+  ws.getRow(1).height = 24;
+  DAYS.forEach((d,i)=>{ const c=ws.getCell(HEAD,2+i); c.value=d; c.fill=solid("4472C4"); c.font={bold:true, color:{argb:"FFFFFFFF"}}; c.alignment={horizontal:"center"}; });
+  const light = {style:"thin", color:{argb:"FFD9D9D9"}};
+  const lastRow = FIRST-1+NSLOT;
+  for(let i=0;i<NSLOT;i++){
+    const r = FIRST+i, tc = ws.getCell(r,1);
+    tc.value = (START+i*STEP)/1440; tc.numFmt = "h:mm AM/PM";
+    tc.font = {size:9, color:{argb:"FF595959"}}; tc.alignment = {vertical:"top", horizontal:"right"};
+    for(let c=2;c<=7;c++) ws.getCell(r,c).border = {top:light, left:light, bottom:light, right:light};
+  }
+  const edge = {style:"thin", color:{argb:"FF7F7F7F"}};
+  for(const b of p.blocks){
+    const r0 = FIRST+(b.start-START)/STEP, r1 = FIRST+(b.end-START)/STEP-1, c = 2+b.day;
+    if(r0<FIRST || r1>lastRow || r1<r0) continue;
+    if(r1>r0) ws.mergeCells(r0,c,r1,c);
+    for(let r=r0;r<=r1;r++){
+      const border = {left:edge, right:edge};
+      if(r===r0) border.top=edge; if(r===r1) border.bottom=edge;
+      restyle(ws.getCell(r,c), {fill: CAT_BY[b.cat] ? fillFor(CAT_BY[b.cat]) : (b.color ? solid(b.color) : undefined), border});
+    }
+    const m = ws.getCell(r0,c);
+    m.value = b.label || b.cat || "Busy";
+    restyle(m, {alignment:{horizontal:"center", vertical:"middle", wrapText:true}, font:{size:10}});
+  }
+  // legend
+  const occupied = new Set(); let legendEnd = 0;
+  st.legend.slice(0, LEGEND_SLOTS.length).forEach((L,i)=>{
+    const [col,r0,r1] = LEGEND_SLOTS[i];
+    ws.mergeCells(`${col}${r0}:${col}${r1}`);
+    for(let r=r0;r<=r1;r++){
+      const border = {left:edge, right:edge}; if(r===r0) border.top=edge; if(r===r1) border.bottom=edge;
+      restyle(ws.getCell(col+r), {fill: fillFor(CAT_BY[L.name] || L), border});
+      occupied.add(col+r);
+    }
+    const m = ws.getCell(col+r0); m.value = L.name;
+    restyle(m, {alignment:{horizontal:"center", vertical:"middle", wrapText:true}, font:{bold:true, size:10}});
+    legendEnd = Math.max(legendEnd, r1);
+  });
+  // kept cells (formulas etc.) stay where they were unless that spot is now used
+  const place = new Map(), deferred = [];
+  for(const k of (p.keep||[])){
+    const a = decodeAddr(k.addr), key = String(k.addr).toUpperCase();
+    if(!a || (a.c<=7 && a.r<=lastRow) || occupied.has(key) || place.has(key)) deferred.push(k);
+    else { place.set(key, k.value); occupied.add(key); }
+  }
+  let r = Math.max(22, legendEnd+2);
+  for(const line of String(p.notes||"").split("\n").map(s=>s.trim()).filter(Boolean)){
+    while(occupied.has("H"+r)) r++;
+    ws.getCell("H"+r).value = line; occupied.add("H"+r); r++;
+  }
+  for(const k of deferred){ while(occupied.has("H"+r)) r++; place.set("H"+r, k.value); occupied.add("H"+r); r++; }
+  for(const [a,v] of place) ws.getCell(a).value = deser(v);
+  return ws;
+}
+function writeOther(wb, name, s){
+  const ws = wb.addWorksheet(name);
+  for(const [c,w] of Object.entries(s.widths||{})) ws.getColumn(+c).width = w;
+  for(const x of (s.cells||[])) ws.getCell(x.addr).value = deser(x.value);
+  for(const m of (s.merges||[])){ try{ ws.mergeCells(m); }catch(e){} }
+  return ws;
+}
+
+/* ---------- availability ---------- */
+function busySlots(person, isBusy){
+  const g = new Uint8Array(6*NSLOT);
+  for(const b of person.blocks){ if(!isBusy(b)) continue;
+    for(let m=b.start;m<b.end;m+=STEP){ const s=(m-START)/STEP; if(s>=0&&s<NSLOT) g[b.day*NSLOT+s]=1; } }
+  return g;
+}
+
+return {DAYS, DAY_SHORT, START, END, STEP, NSLOT, DEFAULT_LEGEND, newId, clone, fmtTime, fmtRange, fmtDur, canonCat,
+  cleanTab, uniqueTab, deriveTab, sortBlocks, paintRange, eraseRange, overlapping, newState, newPerson,
+  parseWorkbook, buildWorkbook, busySlots, timeOf, applyTint, CATS, canonicalCat, normalizeState};
+})();
+if(typeof module!=="undefined" && module.exports) module.exports = Core;
+</script>
+
+<!-- ===================================================================
+     APP: everything on screen.
+     =================================================================== -->
+<script>
+"use strict";
+const C = Core;
+const STORE_KEY = "scsj.schedulePlanner.v1";
+const EXCELJS_URL = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+
+let S = null;   // the saved state (people, legend, tabs)
+const UI = {
+  view:"start", selId:null, selBlock:null, paint:null, erase:false, pFilter:"",
+  find:{selected:new Set(), minLen:60, slack:0, days:new Set([0,1,2,3,4]), from:8*60, to:16*60+30, filter:""},   // time of day defaults to 8:00 AM – 4:30 PM
+  ownsStorage:false,   // this session wrote the browser copy (so Close may clear it)
+  storageOk:true,
+  resume:null,   // last workbook on this computer, offered on the start screen
+  report:null,   // "things to check" from the last workbook opened
+};
+
+/* ---------- small helpers ---------- */
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  if(props) for(const [k,v] of Object.entries(props)){
+    if(v==null || v===false) continue;
+    if(k==="class") e.className=v;
+    else if(k==="style" && typeof v==="object") Object.assign(e.style, v);
+    else if(k.startsWith("on") && typeof v==="function") e.addEventListener(k.slice(2), v);
+    else if(k==="text") e.textContent=v;
+    else if(["value","checked","disabled","selected","htmlFor","tabIndex"].includes(k)) e[k]=v;
+    else e.setAttribute(k, v===true ? "" : v);
+  }
+  for(const k of kids.flat()){ if(k==null || k===false) continue; e.append(k.nodeType ? k : document.createTextNode(String(k))); }
+  return e;
+}
+const $ = id => document.getElementById(id);
+const persons = () => S ? S.sheets.filter(s=>s.kind==="person") : [];
+const byId = id => S && S.sheets.find(s=>s.id===id);
+const cur = () => byId(UI.selId);
+const legendOf = name => S.legend.find(l=>l.name===name);
+const blockColor = b => b.color ? "#"+b.color : "var(--personal)";
+const catColor = L => L && L.color ? "#"+L.color : "var(--personal)";
+// Paint buttons keep their names; each one is saved under one of the four categories.
+const PAINT = [{label:"Class", cat:"Classes/Busy"}, {label:"Site", cat:"LCE Time"}, {label:"Planning", cat:"Meetings"}, {label:"Other", cat:"Other"}];
+const catLabel = cat => (PAINT.find(x=>x.cat===cat) || {}).label || cat || "Other";
+const catName = b => catLabel(b.cat);
+function timeSelect(value, from, to, end){
+  const s = h("select");
+  for(let m=from; m<=to; m+=C.STEP) s.append(h("option", {value:m, selected:m===value}, C.fmtTime(m)));
+  return s;
+}
+
+let toastT;
+function toast(msg, action){
+  const t=$("toast"); t.innerHTML="";
+  t.append(h("span",null,msg));
+  if(action) t.append(h("button",{onclick:()=>{ t.classList.remove("show"); action.fn(); }}, action.label));
+  t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"), action?6000:2600);
+}
+
+/* ---------- dialogs ---------- */
+let openDialog = null;
+function showDialog({title, body, actions, wide, onClose}){
+  closeDialog();
+  const close = ()=>{ if(openDialog===bd){ bd.remove(); openDialog=null; if(onClose) onClose(); } };
+  const ft = h("div",{class:"dlg-ft"});
+  for(const a of (actions||[])){
+    const b = h("button",{class:"btn "+(a.primary?"primary":"")+(a.danger?" danger":""), onclick:()=>{ const r=a.onClick?a.onClick():undefined; if(r!==false) close(); }}, a.label);
+    if(a.disabled) b.disabled=true;
+    if(a.ref) a.ref(b);
+    ft.append(b);
+  }
+  const dlg = h("div",{class:"dialog"+(wide?" wide":""), role:"dialog", "aria-modal":"true", "aria-label":title},
+    h("div",{class:"dlg-hd"}, h("h2",null,title), h("button",{class:"x", title:"Close", "aria-label":"Close", onclick:close},"×")),
+    h("div",{class:"dlg-bd"}, body), ft);
+  const bd = h("div",{class:"backdrop", onmousedown:e=>{ if(e.target===bd) close(); }}, dlg);
+  document.body.append(bd); openDialog = bd; bd._close = close;
+  const f = dlg.querySelector("input:not([type=checkbox]),select,textarea") || ft.querySelector(".primary"); if(f) f.focus();
+  return close;
+}
+function closeDialog(){ if(openDialog && openDialog._close) openDialog._close(); }
+function confirmBox(title, text, okLabel, danger){
+  return new Promise(res=>{
+    let done=false;
+    showDialog({title, body:h("p",null,text),
+      actions:[{label:"Cancel", onClick:()=>{done=true; res(false);}}, {label:okLabel, primary:!danger, danger, onClick:()=>{done=true; res(true);}}],
+      onClose:()=>{ if(!done) res(false); }});
+  });
+}
+
+/* ---------- saving in the browser, undo ---------- */
+const undoStack = [];
+function checkpoint(){ undoStack.push(JSON.stringify(S)); if(undoStack.length>60) undoStack.shift(); renderHeader(); }
+function undo(){
+  if(!undoStack.length){ toast("Nothing to undo"); return; }
+  S = JSON.parse(undoStack.pop());
+  if(!byId(UI.selId)) UI.selId = firstSelectable();
+  if(UI.selBlock && !(cur() && cur().blocks.some(b=>b.id===UI.selBlock))) UI.selBlock=null;
+  pruneFind(); saveSoon(); renderAll(); toast("Undone");
+}
+function changed(){ S.dirty = true; saveSoon(); renderHeader(); }
+let saveT;
+function saveSoon(){ clearTimeout(saveT); saveT = setTimeout(saveLocal, 300); }
+// Called only after edits and saves, so opening a workbook just to find a time never
+// replaces what someone else left here.
+function saveLocal(){
+  if(!S) return;
+  UI.ownsStorage = true;
+  if(fileHandle) idbSet("handle", fileHandle); else idbDel("handle");
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify({savedAt:Date.now(), state:S})); if(!UI.storageOk){ UI.storageOk=true; renderHeader(); } }
+  catch(e){ if(UI.storageOk){ UI.storageOk=false; renderHeader(); } }
+}
+function loadLocal(){
+  try{ const raw = localStorage.getItem(STORE_KEY); if(!raw) return null; const o = JSON.parse(raw); return o && o.state && o.state.v===1 ? o : null; }
+  catch(e){ return null; }
+}
+function clearLocal(){ try{ localStorage.removeItem(STORE_KEY); }catch(e){} }
+
+/* ---------- ExcelJS (loaded only when opening or saving a workbook) ---------- */
+let excelPromise = null;
+function loadExcelJS(){
+  if(window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if(excelPromise) return excelPromise;
+  excelPromise = new Promise((res, rej)=>{
+    const s = document.createElement("script"); s.src = EXCELJS_URL; s.async = true;
+    s.onload = ()=> window.ExcelJS ? res(window.ExcelJS) : rej(new Error("no ExcelJS"));
+    s.onerror = ()=>{ excelPromise=null; s.remove(); rej(new Error("load failed")); };
+    document.head.append(s);
+  });
+  return excelPromise;
+}
+const EXCEL_HELP = "The Excel reader couldn't load. Opening and saving workbooks needs an internet connection — check that you're online and try again. Your schedules are still here.";
+
+/* ---------- top-level render ---------- */
+// Only people are edited on the Schedules step. The Planning Meetings tab is kept in the workbook
+// and saved back as it was, but never shown here.
+function firstSelectable(){ const p = persons()[0]; return p ? p.id : null; }
+function renderAll(){
+  if(!S) UI.view="start";
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active", v.id==="view-"+UI.view));
+  renderHeader();
+  if(UI.view==="start") renderStart();
+  if(UI.view==="sched") renderSched();
+  if(UI.view==="find") renderFind();
+}
+function renderHeader(){
+  const fs=$("fileState"); fs.innerHTML="";
+  if(S){
+    const n = persons().length;
+    fs.append(h("div",{class:"fname", title:S.fileName||""}, (S.fileName||"New workbook")+` · ${n} ${n===1?"person":"people"}`));
+    const line = h("div",{class:"fsave"});
+    if(S.dirty) line.append(h("span",{class:"dot warn"}), UI.storageOk ? "Unsaved changes" : "Unsaved changes — save before closing this tab");
+    else if(S.savedAt && S.fileName) line.append(h("span",{class:"dot ok"}), "Saved "+when(S.savedAt));
+    else line.append(h("span",{class:"dot"}), "Not saved yet");
+    const k = UI.report ? UI.report.checks.length : 0;
+    if(k) line.append(" · ", h("button",{class:"linklike", onclick:showChecks}, `${k} thing${k===1?"":"s"} to check`));
+    fs.append(line);
+  }
+  document.querySelector(".steps").hidden = !S;
+  document.querySelectorAll(".steps button").forEach(b=>b.setAttribute("aria-selected", String(UI.view===b.dataset.view)));
+  for(const id of ["undoBtn","openBtn","saveBtn","closeBtn"]) $(id).hidden = !S;
+  $("saveBtn").disabled = !S;
+  $("undoBtn").disabled = !undoStack.length;
+}
+
+/* ======================================================================
+   SCHEDULES VIEW
+   ====================================================================== */
+function renderSched(){
+  renderPeopleList(); renderEditor(); renderSide();
+}
+function personSub(p){
+  if(!p.blocks.length) return {text:"no schedule yet", warn:true};
+  return {text: p.blocks.length+(p.blocks.length===1?" block":" blocks")};
+}
+function renderPeopleList(){
+  const list=$("pList"); list.innerHTML="";
+  const ps = persons(); $("pCount").textContent = ps.length ? ` ${ps.length}` : "";
+  const q = UI.pFilter.trim().toLowerCase();
+  const item = p => {
+    const sub = personSub(p);
+    return h("button",{class:"pitem", "aria-current":String(p.id===UI.selId), title:p.title||p.tab,
+      onclick:()=>{ UI.selId=p.id; UI.selBlock=null; renderSched(); }},
+      h("span",{class:"nm"}, p.tab), h("span",{class:"sub"+(sub.warn?" warn":"")}, sub.text));
+  };
+  const shown = ps.filter(p=>!q || p.tab.toLowerCase().includes(q) || (p.title||"").toLowerCase().includes(q));
+  shown.forEach(p=>list.append(item(p)));
+  if(!ps.length) list.append(h("div",{class:"plist-empty"}, "No one yet. Use ", h("b",null,"+ Add person"), " to start."));
+  else if(!shown.length) list.append(h("div",{class:"plist-empty"}, "No one matches that search."));
+}
+
+function renderEditor(){
+  const ed=$("editor"); ed.innerHTML="";
+  const p = cur();
+  if(!p){
+    ed.append(h("div",{class:"empty"}, h("h3",null,"Add the first person"),
+      h("p",null,"Each person gets their own week here and their own tab in the workbook."),
+      h("button",{class:"btn primary", onclick:addPersonDialog},"+ Add person")));
+    return;
+  }
+  // header: name and tab name
+  const head = h("div",{class:"ed-hd"});
+  const who = h("div",{class:"who"});
+  let editing=false;
+  const ti = h("input",{class:"titleinput", value:p.title||"", placeholder:"Full name", "aria-label":"Full name",
+    onfocus:()=>{ editing=false; }, oninput:e=>{ if(!editing){ checkpoint(); editing=true; } p.title=e.target.value; changed(); }});
+  const tab = h("input",{class:"tabinput", value:p.tab, "aria-label":"Tab name", onchange:e=>renameTab(p, e.target)});
+  who.append(ti, h("div",{class:"ed-meta"}, h("label",null,"Tab name", tab)));
+  head.append(who, h("button",{class:"btn small ghost danger", onclick:()=>deletePerson(p)},"Delete person"));
+  ed.append(head);
+  ed.append(renderPalette());
+  ed.append(h("div",{class:"gridcard"}, buildGrid()));
+  paintGrid();
+}
+function renameTab(p, input){
+  const want = C.cleanTab(input.value);
+  if(!want){ input.value=p.tab; toast("A tab name can't be empty"); return; }
+  if(want===p.tab){ input.value=p.tab; return; }
+  const taken = S.sheets.filter(s=>s!==p && s.tab).map(s=>s.tab.toLowerCase());
+  if(taken.includes(want.toLowerCase()) || /^template$/i.test(want)){ input.value=p.tab; toast("Another tab already has that name"); return; }
+  checkpoint(); p.tab=want; input.value=want; changed(); renderPeopleList();
+}
+async function deletePerson(p){
+  const ok = await confirmBox(`Delete ${p.tab}?`, `${p.title||p.tab}'s schedule will be removed, and their tab won't be in the saved workbook.`, "Delete", true);
+  if(!ok) return;
+  checkpoint();
+  S.sheets = S.sheets.filter(s=>s!==p);
+  UI.find.selected.delete(p.id);
+  UI.selId = firstSelectable(); UI.selBlock=null;
+  changed(); renderSched();
+  toast(`Deleted ${p.tab}`, {label:"Undo", fn:undo});
+}
+function addPersonDialog(){
+  const name = h("input",{autocomplete:"off"});
+  const prev = h("div",{class:"note", style:{marginTop:"6px"}});
+  const upd = ()=>{ const v=name.value.trim(); prev.textContent = v ? `Their tab will be named “${C.deriveTab(v, S.sheets.filter(s=>s.tab).map(s=>s.tab))}”.` : ""; };
+  name.addEventListener("input", upd); upd();
+  const go = ()=>{
+    const v = name.value.trim(); if(!v){ name.focus(); return false; }
+    checkpoint();
+    const p = C.newPerson(C.deriveTab(v, S.sheets.filter(s=>s.tab).map(s=>s.tab)), v);
+    let at = -1; S.sheets.forEach((s,i)=>{ if(s.kind==="person") at=i; });
+    if(at<0) S.sheets.push(p); else S.sheets.splice(at+1, 0, p);
+    UI.selId=p.id; UI.selBlock=null; UI.paint="Classes/Busy"; UI.erase=false;
+    changed(); renderSched();
+    toast(`Added ${v}. Now drag on their week to add classes and other commitments.`);
+  };
+  name.addEventListener("keydown", e=>{ if(e.key==="Enter"){ if(go()!==false) closeDialog(); } });
+  showDialog({title:"Add a person", body:h("label",{class:"field"}, h("span",null,"Full name"), name, prev),
+    actions:[{label:"Cancel"}, {label:"Add person", primary:true, onClick:go}]});
+}
+
+/* ---------- palette ---------- */
+// The old Schedule Builder's categories: Class, Site, Planning, Other (+ Erase).
+function renderPalette(){
+  if(!PAINT.some(x=>x.cat===UI.paint)) UI.paint = "Classes/Busy";
+  const chip = x => h("button",{class:"chip", "aria-pressed":String(!UI.erase && UI.paint===x.cat), title:`Saved as ${x.cat}`,
+      onclick:()=>{ UI.paint=x.cat; UI.erase=false; refreshPalette(); }},
+    h("span",{class:"sw", style:{background:catColor(legendOf(x.cat))}}), x.label);
+  return h("div",{class:"palette", id:"palette"},
+    h("div",{class:"palgroup"}, h("span",{class:"eyebrow"},"Category to paint"), h("div",{class:"chips"},
+      PAINT.map(chip),
+      h("button",{class:"chip erase", "aria-pressed":String(UI.erase), title:"Drag to clear time", onclick:()=>{ UI.erase=true; refreshPalette(); }},
+        h("span",{class:"sw", style:{background:"repeating-linear-gradient(45deg,#ddd,#ddd 3px,#fff 3px,#fff 6px)"}}), "Erase"))));
+}
+function refreshPalette(){ const old=$("palette"); if(old) old.replaceWith(renderPalette()); }
+
+/* ---------- grid ---------- */
+let gridCells = [];
+function buildGrid(){
+  const t = h("table",{class:"grid", id:"grid"});
+  const hr = h("tr",null, h("th",{class:"corner"}));
+  C.DAYS.forEach((d,i)=>hr.append(h("th",{title:d}, C.DAY_SHORT[i])));
+  t.append(h("thead",null,hr));
+  const tb = h("tbody"); gridCells = [];
+  for(let s=0;s<C.NSLOT;s++){
+    const m = C.START+s*C.STEP, onHour = m%60===0, half = m%60===30;
+    const tr = h("tr",{class: onHour?"hr":half?"half":null});
+    tr.append(h("td",{class:"t"+(onHour?" hr":"")}, onHour ? C.fmtTime(m).replace(":00","") : half ? C.fmtTime(m).slice(0,-3) : ""));
+    for(let d=0; d<6; d++){
+      const c = h("div",{class:"c", "data-d":d, "data-s":s});
+      gridCells[d*C.NSLOT+s] = c;
+      tr.append(h("td",{class:"d"}, c));
+    }
+    tb.append(tr);
+  }
+  t.append(tb);
+  t.addEventListener("pointerdown", onGridDown);
+  t.addEventListener("pointermove", onGridMove);
+  t.addEventListener("pointerup", onGridUp);
+  t.addEventListener("pointercancel", onGridUp);
+  return t;
+}
+function paintGrid(){
+  const p = cur(); if(!p || !gridCells.length) return;
+  const map = new Array(6*C.NSLOT).fill(null);
+  for(const b of p.blocks) for(let m=b.start;m<b.end;m+=C.STEP){ const s=(m-C.START)/C.STEP; if(s>=0&&s<C.NSLOT) map[b.day*C.NSLOT+s]=b; }
+  const rowH = gridCells[0] ? gridCells[0].offsetHeight || 16 : 16;
+  for(let d=0; d<6; d++) for(let s=0; s<C.NSLOT; s++){
+    const c = gridCells[d*C.NSLOT+s], b = map[d*C.NSLOT+s];
+    const m = C.START+s*C.STEP;
+    let cls = "c";
+    if(b){ cls += " blk"; if(b.start===m) cls+=" bs"; if(b.end===m+C.STEP) cls+=" be"; if(b.id===UI.selBlock) cls+=" sel"; }
+    c.className = cls;
+    c.style.background = b ? blockColor(b) : "";
+    if(b && b.start===m){
+      const rows = (b.end-b.start)/C.STEP;
+      const text = b.label || catName(b);
+      if(!c.firstChild || c.firstChild.textContent!==text || c._rows!==rows){
+        c.innerHTML=""; c._rows=rows;
+        c.append(h("div",{class:"lbl"+(b.label?"":" unl"), style:{height:(rows*rowH-1)+"px"}}, text));
+      }
+      c.title = `${C.DAYS[b.day]} ${C.fmtRange(b.start,b.end)} · ${catName(b)}${b.label?" · "+b.label:""}`;
+    } else {
+      if(c.firstChild){ c.innerHTML=""; c._rows=0; }
+      c.title = b ? `${C.DAYS[b.day]} ${C.fmtRange(b.start,b.end)} · ${catName(b)}${b.label?" · "+b.label:""}` : "";
+    }
+  }
+}
+function blockAt(p, d, s){ const m=C.START+s*C.STEP; return p.blocks.find(b=>b.day===d && b.start<=m && b.end>m) || null; }
+
+let drag = null;
+function cellFromPoint(x,y){ const e=document.elementFromPoint(x,y); return e && e.closest ? e.closest("#grid .c") : null; }
+function onGridDown(e){
+  if(e.button!==0) return;
+  const c = e.target.closest(".c"); if(!c) return;
+  e.preventDefault();
+  const p = cur(); if(!p) return;
+  const d=+c.dataset.d, s=+c.dataset.s;
+  const hit = blockAt(p,d,s);
+  drag = {d, s0:s, s1:s, moved:false, hit, snap:p.blocks, pre:JSON.stringify(S), newId:null, pid:p.id};
+  try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
+  if(!hit || UI.erase) applyDrag();
+  showReadout(e);
+}
+function onGridMove(e){
+  if(!drag) return;
+  let c = cellFromPoint(e.clientX, e.clientY), s;
+  if(c) s = +c.dataset.s;
+  else {
+    const first = gridCells[drag.d*C.NSLOT], last = gridCells[drag.d*C.NSLOT+C.NSLOT-1];
+    if(first && e.clientY < first.getBoundingClientRect().top) s = 0;
+    else if(last && e.clientY > last.getBoundingClientRect().bottom) s = C.NSLOT-1;
+    else return;
+  }
+  if(s!==drag.s1){ drag.s1=s; drag.moved=true; applyDrag(); }
+  showReadout(e);
+}
+function dragRange(){ const a=Math.min(drag.s0,drag.s1), b=Math.max(drag.s0,drag.s1); return [C.START+a*C.STEP, C.START+(b+1)*C.STEP]; }
+function applyDrag(){
+  const p = byId(drag.pid); const [a,b] = dragRange();
+  if(UI.erase){ p.blocks = C.eraseRange(drag.snap, drag.d, a, b); }
+  else {
+    const L = legendOf(UI.paint) || S.legend[0];
+    const r = C.paintRange(drag.snap, drag.d, a, b, {cat:L.name, color:L.color, label:""});
+    p.blocks = r.blocks; drag.newId = r.id;
+  }
+  drag.applied = true;
+  paintGrid();
+}
+function onGridUp(){
+  if(!drag) return;
+  const dg = drag; drag = null; hideReadout();
+  const p = byId(dg.pid);
+  if(!dg.applied){   // a plain click on an existing block: select it
+    UI.selBlock = dg.hit ? dg.hit.id : null; paintGrid(); renderSide(); return;
+  }
+  if(JSON.stringify(p.blocks)===JSON.stringify(dg.snap)){ paintGrid(); return; }
+  undoStack.push(dg.pre); if(undoStack.length>60) undoStack.shift();
+  UI.selBlock = UI.erase ? null : dg.newId;
+  changed(); paintGrid(); renderSide(); renderPeopleList();
+  if(!UI.erase){ const li=$("blockLabel"); const b=p.blocks.find(x=>x.id===UI.selBlock); if(li && b && !b.label) li.focus({preventScroll:true}); }
+}
+function showReadout(e){
+  const r=$("readout"); if(!drag){ r.hidden=true; return; }
+  const [a,b]=dragRange();
+  r.textContent = (UI.erase?"Clear ":"") + `${C.DAY_SHORT[drag.d]} · ${C.fmtRange(a,b)}`;
+  r.hidden=false; r.style.left=(e.clientX+14)+"px"; r.style.top=(e.clientY-30)+"px";
+}
+function hideReadout(){ $("readout").hidden=true; }
+
+/* ---------- side panel: selected block, block list, notes ---------- */
+function renderSide(){
+  const side=$("side"); side.innerHTML="";
+  const p = cur(); if(!p) return;
+  side.append(blockCard(p), listCard(p));
+  side.append(notesCard(p));
+}
+function selBlock(p){ return p.blocks.find(b=>b.id===UI.selBlock) || null; }
+function blockCard(p){
+  const b = selBlock(p);
+  const card = h("div",{class:"card"});
+  if(!b){
+    card.append(h("h3",null,"Selected block"), h("p",{class:"note"},"Click a block on the grid to name it or change its time or category."));
+    return card;
+  }
+  const edit = fn => { checkpoint(); fn(); changed(); paintGrid(); renderSide(); renderPeopleList(); };
+  // label
+  let typing=false;
+  const label = h("input",{id:"blockLabel", value:b.label||"", placeholder:"e.g. Bio 101, research lab, SFH Planning", autocomplete:"off",
+    onfocus:()=>{ typing=false; },
+    oninput:e=>{ if(!typing){ checkpoint(); typing=true; } const x=selBlock(p); if(!x) return;
+      x.label=e.target.value; changed(); paintGrid();
+      const w=document.querySelector(`.bitem[data-id="${x.id}"] .what`); if(w) w.textContent = x.label || catName(x); },
+    onkeydown:e=>{ if(e.key==="Enter") e.target.blur(); }});
+  // category
+  const cat = h("select",{onchange:e=>edit(()=>{ const L=legendOf(e.target.value); if(!L) return; const x=selBlock(p); replaceBlock(p, x, {cat:L.name, color:L.color}); })});
+  // the four entry categories, plus whatever this block already is (e.g. LCE Time placed by a supervisor)
+  PAINT.forEach(x=>cat.append(h("option",{value:x.cat, selected:b.cat===x.cat}, x.label)));
+  // day / time
+  const day = h("select",{onchange:e=>edit(()=>replaceBlock(p, selBlock(p), {day:+e.target.value}))});
+  C.DAYS.forEach((d,i)=>day.append(h("option",{value:i, selected:i===b.day}, d)));
+  const from = timeSelect(b.start, C.START, C.END-C.STEP);
+  const to = timeSelect(b.end, C.START+C.STEP, C.END);
+  from.addEventListener("change", e=>edit(()=>{ const x=selBlock(p); const st=+e.target.value; replaceBlock(p, x, {start:st, end:Math.max(x.end, st+C.STEP)}); }));
+  to.addEventListener("change", e=>edit(()=>{ const x=selBlock(p); const en=+e.target.value; replaceBlock(p, x, {end:en, start:Math.min(x.start, en-C.STEP)}); }));
+  card.append(
+    h("h3",null,"Selected block", h("button",{class:"btn small ghost danger", onclick:()=>deleteSelected()},"Delete")),
+    h("label",{class:"field"}, h("span",null,"Label"), label),
+    h("label",{class:"field"}, h("span",null,"Category"), cat),
+    h("div",{class:"row3"},
+      h("label",{class:"field"}, h("span",null,"Day"), day),
+      h("label",{class:"field"}, h("span",null,"From"), from),
+      h("label",{class:"field", style:{marginBottom:"0"}}, h("span",null,"To"), to)));
+  return card;
+}
+// Move/resize/recategorize a block: take it out, then paint it back with the new values.
+function replaceBlock(p, b, changes){
+  if(!b) return;
+  const nb = {...b, ...changes};
+  if(nb.end<=nb.start) nb.end = nb.start+C.STEP;
+  const rest = p.blocks.filter(x=>x.id!==b.id);
+  const r = C.paintRange(rest, nb.day, nb.start, nb.end, {id:b.id, cat:nb.cat, color:nb.color, label:nb.label});
+  p.blocks = r.blocks; UI.selBlock = r.id;
+}
+function deleteSelected(){
+  const p=cur(); if(!p) return; const b=selBlock(p); if(!b) return;
+  checkpoint(); p.blocks = p.blocks.filter(x=>x.id!==b.id); UI.selBlock=null;
+  changed(); paintGrid(); renderSide(); renderPeopleList();
+  toast("Block deleted", {label:"Undo", fn:undo});
+}
+function listCard(p){
+  const card = h("div",{class:"card"});
+  card.append(h("h3",null, `All blocks (${p.blocks.length})`,
+    p.blocks.length ? h("button",{class:"btn small ghost danger", onclick:async()=>{
+      if(!await confirmBox("Clear this whole week?", `Every block on ${p.tab}'s week will be removed. You can undo this.`, "Clear week", true)) return;
+      checkpoint(); p.blocks=[]; UI.selBlock=null; changed(); renderSched(); }},"Clear week") : null));
+  if(!p.blocks.length){ card.append(h("p",{class:"note"},"Nothing yet. Drag down a day on the grid to add a block.")); return card; }
+  const list = h("div",{class:"blist"});
+  for(const b of p.blocks){
+    list.append(h("button",{class:"bitem", "data-id":b.id, "aria-current":String(b.id===UI.selBlock), onclick:()=>{ UI.selBlock=b.id; paintGrid(); renderSide(); scrollToBlock(b); }},
+      h("span",{class:"tag", style:{background:blockColor(b)}}),
+      h("span",{class:"when"}, `${C.DAY_SHORT[b.day]} ${C.fmtRange(b.start,b.end)}`),
+      h("span",{class:"what"}, b.label || catName(b))));
+  }
+  card.append(list);
+  return card;
+}
+function scrollToBlock(b){ const c=gridCells[b.day*C.NSLOT+(b.start-C.START)/C.STEP]; if(c) c.scrollIntoView({block:"center", behavior:"smooth"}); }
+function notesCard(p){
+  let typing=false;
+  const ta = h("textarea",{
+    onfocus:()=>{ typing=false; }, oninput:e=>{ if(!typing){ checkpoint(); typing=true; } p.notes=e.target.value; changed(); }});
+  ta.value = p.notes||"";
+  const card = h("div",{class:"card"}, h("h3",null,"Notes"),
+    h("label",{class:"field", style:{marginBottom:"0"}}, ta),
+    h("p",{class:"note"},"Saved beside the grid on this person's tab."));
+  const k = (p.keep||[]).length;
+  if(k) card.append(h("div",{class:"kept"}, `Also kept from the workbook: ${k} other cell${k===1?"":"s"} (like hour totals), saved back as they were.`));
+  return card;
+}
+
+/* ======================================================================
+   FIND A TIME VIEW
+   ====================================================================== */
+function pruneFind(){ for(const id of [...UI.find.selected]) if(!persons().some(p=>p.id===id)) UI.find.selected.delete(id); }
+function isBusyFn(){ return () => true; }   // every block on someone's week counts as busy
+function selectedPeople(){ return persons().filter(p=>UI.find.selected.has(p.id)); }
+
+function setupFindControls(){
+  const len=$("fLen"); len.innerHTML="";
+  [[30,"30 min"],[45,"45 min"],[60,"1 hour"],[75,"1h 15m"],[90,"1.5 hours"],[105,"1.75 hours"],[120,"2 hours"],[180,"3 hours"]].forEach(([v,t])=>len.append(h("option",{value:v, selected:v===UI.find.minLen},t)));
+  len.onchange = e=>{ UI.find.minLen=+e.target.value; renderResults(); };
+  document.querySelectorAll("#fSlack button").forEach(b=>b.onclick=()=>{
+    document.querySelectorAll("#fSlack button").forEach(x=>x.setAttribute("aria-pressed","false"));
+    b.setAttribute("aria-pressed","true"); UI.find.slack=+b.dataset.slack; renderResults(); });
+  const days=$("fDays"); days.innerHTML="";
+  C.DAY_SHORT.forEach((d,i)=>days.append(h("button",{"aria-pressed":String(UI.find.days.has(i)), title:C.DAYS[i],
+    onclick:e=>{ UI.find.days.has(i)?UI.find.days.delete(i):UI.find.days.add(i); e.currentTarget.setAttribute("aria-pressed", String(UI.find.days.has(i))); renderResults(); }}, d)));
+  const fr=$("fFrom"), to=$("fTo"); fr.innerHTML=""; to.innerHTML="";
+  for(let m=C.START;m<C.END;m+=C.STEP) fr.append(h("option",{value:m, selected:m===UI.find.from}, C.fmtTime(m)));
+  for(let m=C.START+C.STEP;m<=C.END;m+=C.STEP) to.append(h("option",{value:m, selected:m===UI.find.to}, C.fmtTime(m)));
+  fr.onchange=()=>{ UI.find.from=Math.min(+fr.value, UI.find.to-C.STEP); fr.value=UI.find.from; renderResults(); };
+  to.onchange=()=>{ UI.find.to=Math.max(+to.value, UI.find.from+C.STEP); to.value=UI.find.to; renderResults(); };
+}
+function renderFind(){
+  pruneFind();
+  setupFindControls(); renderFindList(); renderResults();
+}
+function renderFindList(){
+  const list=$("fList"); list.innerHTML="";
+  const q = UI.find.filter.trim().toLowerCase();
+  const ps = persons();
+  $("fSelCount").textContent = `${UI.find.selected.size} selected`;
+  if(!ps.length){ list.append(h("div",{class:"plist-empty"},"No one yet. Add people on the Schedules step first.")); return; }
+  ps.filter(p=>!q || p.tab.toLowerCase().includes(q) || (p.title||"").toLowerCase().includes(q)).forEach(p=>{
+    const on = UI.find.selected.has(p.id), empty=!p.blocks.length;
+    list.append(h("label",{class:"pcheck"+(on?" on":""), title:p.title||p.tab},
+      h("input",{type:"checkbox", checked:on, onchange:e=>{ e.target.checked?UI.find.selected.add(p.id):UI.find.selected.delete(p.id); renderFindList(); renderResults(); }}),
+      h("span",{class:"nm"}, p.tab), empty ? h("span",{class:"sub warn"},"no schedule yet") : null));
+  });
+}
+
+function freeCounts(sel){
+  const busyFn = isBusyFn();
+  const grids = sel.map(p=>C.busySlots(p, busyFn));
+  const free = new Int16Array(6*C.NSLOT);
+  for(let k=0;k<free.length;k++){ let f=0; for(const g of grids) if(!g[k]) f++; free[k]=f; }
+  return {free, grids};
+}
+function findWindows(sel, free, grids){
+  const n=sel.length, need=Math.max(1, n-UI.find.slack), wins=[];
+  const s0=(UI.find.from-C.START)/C.STEP, s1=(UI.find.to-C.START)/C.STEP;   // [s0, s1)
+  for(let d=0; d<6; d++){
+    if(!UI.find.days.has(d)) continue;
+    let run=null;
+    for(let s=s0; s<=s1; s++){
+      const ok = s<s1 && free[d*C.NSLOT+s]>=need;
+      if(ok){ if(!run) run={a:s,b:s}; else run.b=s; continue; }
+      if(run){
+        const dur=(run.b-run.a+1)*C.STEP;
+        if(dur>=UI.find.minLen) wins.push(makeWin(sel, grids, free, d, run.a, run.b));
+        run=null;
+      }
+    }
+  }
+  wins.sort((x,y)=>(y.full-x.full) || (x.day-y.day) || (x.a-y.a));
+  return wins;
+}
+function makeWin(sel, grids, free, d, a, b){
+  let minFree=Infinity;
+  for(let s=a;s<=b;s++) minFree=Math.min(minFree, free[d*C.NSLOT+s]);
+  const blockers=[];
+  sel.forEach((p,i)=>{
+    const ivs=[]; let cur=null;
+    for(let s=a;s<=b;s++){ if(grids[i][d*C.NSLOT+s]){ if(!cur) cur={a:s,b:s}; else cur.b=s; } else if(cur){ ivs.push(cur); cur=null; } }
+    if(cur) ivs.push(cur);
+    if(ivs.length) blockers.push({p, ivs});
+  });
+  return {day:d, a, b, start:C.START+a*C.STEP, end:C.START+(b+1)*C.STEP, n:sel.length, minFree, full: minFree===sel.length ? 1 : 0, blockers};
+}
+function renderResults(){
+  const host=$("winList"); host.innerHTML="";
+  const sel = selectedPeople();
+  const {free, grids} = freeCounts(sel);
+  renderHeat(sel, free);
+  if(!sel.length){
+    $("winCount").textContent="";
+    host.append(h("div",{class:"empty"}, h("h3",null,"Who needs to meet?"),
+      h("p",null, persons().length ? "Tick two or more people on the left to see when they're all free." : "This workbook doesn't have anyone's schedule in it yet.")));
+    return;
+  }
+  const wins = findWindows(sel, free, grids);
+  $("winCount").textContent = `${wins.length} option${wins.length===1?"":"s"} · ${sel.length} ${sel.length===1?"person":"people"}`;
+  if(!wins.length){
+    const need = UI.find.slack ? `${Math.max(1,sel.length-UI.find.slack)} of ${sel.length}` : (sel.length===1?"they're":"all "+sel.length+" are");
+    host.append(h("div",{class:"empty"}, h("h3",null,`No ${C.fmtDur(UI.find.minLen)} time works`),
+      h("p",null, `There's no ${C.fmtDur(UI.find.minLen)} stretch where ${need} free on the chosen days. Try “All but 1”, a shorter meeting, or more days.`)));
+    return;
+  }
+  wins.slice(0,60).forEach(w=>host.append(winCard(w)));
+  if(wins.length>60) host.append(h("p",{class:"note"}, `Showing the first 60 of ${wins.length}. Narrow the days or times to see others.`));
+}
+function winCard(w){
+  const dur = w.end-w.start;
+  const card = h("div",{class:"win "+(w.full?"full":"partial")});
+  card.append(h("div",{class:"wtop"},
+    h("div",{class:"when"}, h("span",{class:"day"}, C.DAYS[w.day]), " · ", C.fmtRange(w.start, w.end))));
+  const sub = h("div",{class:"wsub"},
+    h("span",{class:"pill"}, w.full ? (w.n===1?"free":`all ${w.n} free`) : `${w.minFree} of ${w.n} free`));
+  if(dur>UI.find.minLen) sub.append(h("span",null, `Any ${C.fmtDur(UI.find.minLen)} in this ${C.fmtDur(dur)} window`));
+  card.append(sub);
+  if(!w.full && w.blockers.length){
+    const bl = h("div",{class:"blockers"}, "Busy during part of it: ");
+    w.blockers.forEach(b=>bl.append(h("span",{class:"busychip"}, b.p.tab,
+      h("span",null, b.ivs.map(v=>C.fmtRange(C.START+v.a*C.STEP, C.START+(v.b+1)*C.STEP)).join(", ")))));
+    card.append(bl);
+  }
+  return card;
+}
+function availColor(f){ if(f<=0) return "#f1ede9"; return `hsl(158 ${24+34*f}% ${96-54*f}%)`; }
+function renderHeat(sel, free){
+  const t=$("heat"); t.innerHTML="";
+  const r=$("ramp"); if(!r.childElementCount) for(let k=0;k<=5;k++) r.append(h("i",{style:{background:availColor(k/5)}}));
+  const hr=h("tr",null,h("th",{class:"corner"}));
+  C.DAY_SHORT.forEach((d,i)=>hr.append(h("th",{title:C.DAYS[i]},d)));
+  t.append(h("thead",null,hr));
+  const tb=h("tbody"), n=sel.length, need=Math.max(1,n-UI.find.slack);
+  for(let s=0;s<C.NSLOT;s++){
+    const m=C.START+s*C.STEP, onHour=m%60===0;
+    const tr=h("tr",{class:onHour?"hr":null}, h("td",{class:"t"+(onHour?" hr":"")}, onHour? C.fmtTime(m).replace(":00","") : ""));
+    for(let d=0; d<6; d++){
+      const inWin = UI.find.days.has(d) && m>=UI.find.from && m<UI.find.to;
+      const f = free[d*C.NSLOT+s];
+      const cell = h("div",{class:"h"+((n&&inWin&&f>=need)?" cand"+(f<n?" partial":""):""),
+        style:{background:(n&&inWin)? availColor(f/n) : (inWin?"#faf8f5":"#f0eeea"), opacity: inWin?"1":".45"},
+        title:`${C.DAYS[d]} ${C.fmtTime(m)}${n?` · ${f} of ${n} free`:""}`});
+      cell.addEventListener("click", e=>showPop(e, d, s, sel));
+      tr.append(h("td",null,cell));
+    }
+    tb.append(tr);
+  }
+  t.append(tb);
+}
+function showPop(e, d, s, sel){
+  closePop(); if(!sel.length) return;
+  const m=C.START+s*C.STEP, busyFn=isBusyFn();
+  const freeL=[], busyL=[];
+  for(const p of sel){ const b=p.blocks.find(x=>x.day===d && x.start<=m && x.end>m && busyFn(x)); (b?busyL:freeL).push({p,b}); }
+  const pop=h("div",{class:"pop"}, h("h4",null,`${C.DAYS[d]} · ${C.fmtTime(m)}`), h("div",{class:"sub"},`${freeL.length} of ${sel.length} free`));
+  if(freeL.length) pop.append(h("div",{class:"grp free"}, h("div",{class:"gl"},`Free (${freeL.length})`), h("ul",null, freeL.map(x=>h("li",null,x.p.tab)))));
+  if(busyL.length) pop.append(h("div",{class:"grp busy"}, h("div",{class:"gl"},`Busy (${busyL.length})`), h("ul",null, busyL.map(x=>h("li",null,x.p.tab, h("span",null,x.b.label||catName(x.b)))))));
+  document.body.append(pop);
+  const rc=pop.getBoundingClientRect(); let x=e.clientX+12, y=e.clientY+12;
+  if(x+rc.width>innerWidth-8) x=e.clientX-rc.width-12;
+  if(y+rc.height>innerHeight-8) y=Math.max(8, innerHeight-rc.height-8);
+  pop.style.left=x+"px"; pop.style.top=y+"px";
+  setTimeout(()=>document.addEventListener("mousedown", popAway), 0);
+}
+function popAway(e){ const p=document.querySelector(".pop"); if(p && p.contains(e.target)) return; closePop(); }
+function closePop(){ const p=document.querySelector(".pop"); if(p) p.remove(); document.removeEventListener("mousedown", popAway); }
+
+/* ======================================================================
+   OPEN / SAVE / CONTINUE / CLOSE
+   • Schedules are typed up by one person over several shifts. Save writes back
+     into the workbook (Chrome, Edge) or downloads a copy.
+   • Anyone can open a copy from SharePoint just to use Find a time, which only
+     reads the workbook.
+   The browser keeps a copy only once something is edited or saved, so opening
+   a copy just to look never replaces someone's unsaved entries.
+   ====================================================================== */
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const FS_OK = typeof window.showOpenFilePicker==="function" && typeof window.showSaveFilePicker==="function";
+const XLSX_TYPES = [{description:"Excel workbook", accept:{[XLSX_MIME]:[".xlsx"]}}];
+let fileHandle = null;   // the open workbook file, when the browser supports saving back to it
+
+// tiny IndexedDB store, used only to remember which file was being edited (Chrome/Edge)
+function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open("scsj-schedule-planner",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function idbGet(k){ try{ const db=await idb(); return await new Promise((res,rej)=>{ const q=db.transaction("kv").objectStore("kv").get(k); q.onsuccess=()=>res(q.result||null); q.onerror=()=>rej(q.error); }); }catch(e){ return null; } }
+async function idbSet(k,v){ try{ const db=await idb(); await new Promise((res,rej)=>{ const t=db.transaction("kv","readwrite"); t.objectStore("kv").put(v,k); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }catch(e){} }
+async function idbDel(k){ try{ const db=await idb(); await new Promise(res=>{ const t=db.transaction("kv","readwrite"); t.objectStore("kv").delete(k); t.oncomplete=res; t.onerror=res; }); }catch(e){} }
+
+function when(ts){
+  const d=new Date(ts), now=new Date();
+  const time=d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+  return d.toDateString()===now.toDateString() ? time : d.toLocaleDateString([], {month:"short", day:"numeric"})+", "+time;
+}
+function afterLoad(){
+  if(S) C.normalizeState(S);
+  UI.selId=firstSelectable(); UI.selBlock=null; UI.paint=null; UI.erase=false;
+  UI.find.selected.clear();
+}
+// The workbook last edited on this computer, offered as "Continue" on the start screen.
+async function refreshResume(){
+  const saved = loadLocal();
+  const handle = FS_OK ? await idbGet("handle") : null;
+  UI.resume = saved ? {state:saved.state, at:saved.savedAt, handle: handle && handle.name===saved.state.fileName ? handle : null} : null;
+}
+// Ask before throwing away unsaved changes in the open workbook. Resolves true when it's fine to go on.
+function okToLeave(){
+  if(!S || !S.dirty) return Promise.resolve(true);
+  return new Promise(res=>{
+    let done=false;
+    showDialog({title:"Save your changes first?", body:h("p",null,`“${S.fileName||"This workbook"}” has changes that aren't saved yet.`),
+      actions:[
+        {label:"Cancel", onClick:()=>{ done=true; res(false); }},
+        {label:"Don't save", danger:true, onClick:()=>{ done=true; res(true); }},
+        {label:"Save", primary:true, onClick:()=>{ done=true; saveWorkbook().then(ok=>res(!!ok)); }}],
+      onClose:()=>{ if(!done) res(false); }});
+  });
+}
+// On the start screen: unsaved changes left on this computer (e.g. by whoever is typing up schedules).
+function okToSetAsideResume(){
+  const r = UI.resume;
+  if(S || !r || !r.state.dirty) return Promise.resolve(true);
+  return new Promise(res=>{
+    let done=false;
+    showDialog({title:"Unsaved changes on this computer", body:h("div",null,
+        h("p",null,`“${r.state.fileName||"A workbook"}” has changes from ${when(r.at)} that were never saved to the file.`),
+        h("p",null,"If you only want to find a time, open your workbook — those changes stay put as long as you don't edit anything.")),
+      actions:[
+        {label:"Cancel", onClick:()=>{ done=true; res(false); }},
+        {label:"Open my workbook", onClick:()=>{ done=true; res(true); }},
+        {label:"Continue with those changes", primary:true, onClick:()=>{ done=true; res(false); setTimeout(continueWork,0); }}],
+      onClose:()=>{ if(!done) res(false); }});
+  });
+}
+
+async function pickFile(){
+  if(!(await okToLeave())) return;
+  if(!(await okToSetAsideResume())) return;
+  if(!FS_OK){ $("fileInput").click(); return; }
+  let hd;
+  try{ [hd] = await window.showOpenFilePicker({types:XLSX_TYPES, multiple:false}); }
+  catch(e){ if(e && e.name!=="AbortError") toast("Click Open workbook again to choose the file."); return; }
+  await openFromFile(await hd.getFile(), hd);
+}
+function onFile(e){ const f=e.target.files[0]; e.target.value=""; if(f) openFromFile(f, null); }
+async function openFromFile(f, handle){
+  if(!/\.xlsx$/i.test(f.name)){ showDialog({title:"That isn't an Excel workbook", body:h("p",null,"Choose an .xlsx file — the schedules workbook with a tab for each person."), actions:[{label:"OK", primary:true}]}); return false; }
+  toast("Opening "+f.name+"…");
+  let ExcelJS;
+  try{ ExcelJS = await loadExcelJS(); }catch(err){ showDialog({title:"Couldn't open the workbook", body:h("p",null,EXCEL_HELP), actions:[{label:"OK", primary:true}]}); return false; }
+  let parsed;
+  try{
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+    parsed = C.parseWorkbook(wb);
+  }catch(err){
+    console.error(err);
+    showDialog({title:"Couldn't read that file", body:h("p",null,"It may be damaged, password-protected, or not a normal Excel workbook. Try opening it in Excel and saving it again as .xlsx."), actions:[{label:"OK", primary:true}]});
+    return false;
+  }
+  if(!parsed.state.sheets.some(s=>s.kind==="person")){
+    showDialog({title:"No schedule tabs found", body:h("div",null,
+      h("p",null,`“${f.name}” doesn't have any tabs laid out as a weekly schedule.`),
+      h("p",null,"Each person's tab needs the days (Monday, Tuesday, …) across one row and the times (8:00 AM, 8:15 AM, …) down the column to their left — like the Template tab.")),
+      actions:[{label:"OK", primary:true}]});
+    return false;
+  }
+  if(UI.ownsStorage){ clearLocal(); idbDel("handle"); UI.ownsStorage=false; }   // moving on from our own earlier copy
+  S = parsed.state; S.fileName = f.name; S.dirty = false; S.savedAt = f.lastModified || Date.now();
+  // A list-style workbook is saved as a new grid-layout file, never over the original.
+  S.converted = !!parsed.report.fromRows;
+  fileHandle = S.converted ? null : (handle || null); UI.report = parsed.report; undoStack.length = 0;
+  afterLoad();
+  UI.view = UI.view==="find" ? "find" : "sched";
+  renderAll();
+  const n = persons().length;
+  toast(`Opened “${f.name}” · ${n} ${n===1?"person":"people"}`);
+  return true;
+}
+// Start screen "Continue": pick up the schedules being typed up on this computer.
+async function continueWork(){
+  const r = UI.resume; if(!r) return;
+  if(r.handle && !r.state.dirty){   // reopen the file itself, so it's the latest saved version
+    try{
+      let p = await r.handle.queryPermission({mode:"read"});
+      if(p!=="granted") p = await r.handle.requestPermission({mode:"read"});
+      if(p==="granted"){ if(await openFromFile(await r.handle.getFile(), r.handle)) UI.ownsStorage = true; return; }
+    }catch(e){
+      if(e && e.name==="NotFoundError"){
+        showDialog({title:"Couldn't find the workbook", body:h("p",null,`“${r.state.fileName}” seems to have been moved, renamed or deleted. Open it from where it is now.`),
+          actions:[{label:"Cancel"}, {label:"Open a workbook", primary:true, onClick:()=>{ idbDel("handle"); UI.resume=null; setTimeout(pickFile,0); }}]});
+        return;
+      }
+    }
+  }
+  // the copy kept in this browser (it has the unsaved changes, if any)
+  S = r.state; fileHandle = r.handle || null; undoStack.length = 0; UI.ownsStorage = true; UI.report = null;
+  afterLoad(); UI.view="sched"; renderAll();
+  if(S.dirty) toast(`Picked up your unsaved changes from ${when(r.at)}. Save when you're done.`);
+}
+
+function download(buf, name){
+  const a = h("a",{href:URL.createObjectURL(new Blob([buf],{type:XLSX_MIME})), download:name});
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+function saveName(){
+  const base = S.fileName || "Schedules.xlsx";
+  return S.converted ? base.replace(/\.xlsx$/i,"")+" (weekly grid).xlsx" : base;
+}
+// True when a remembered file no longer exists (deleted, moved or renamed). Unknown counts as there.
+async function isGone(handle){
+  try{ await handle.getFile(); return false; }
+  catch(e){ return !!e && e.name==="NotFoundError"; }
+}
+function markSaved(){ S.dirty=false; S.savedAt=Date.now(); saveLocal(); renderHeader(); }
+async function saveWorkbook(){
+  if(!S) return false;
+  const btn=$("saveBtn"); btn.disabled=true;
+  try{
+    // 1. Where to save (asked first, while the click still counts as the user's action)
+    let hd = null;
+    if(FS_OK){
+      try{
+        // If the file we saved to before has been deleted or moved, start over and ask where to save
+        // (writing to the old handle would silently re-create it where it used to be).
+        if(fileHandle && await isGone(fileHandle)){ fileHandle = null; idbDel("handle"); }
+        hd = fileHandle || await window.showSaveFilePicker({suggestedName:saveName(), types:XLSX_TYPES});
+        let p = await hd.queryPermission({mode:"readwrite"});
+        if(p!=="granted") p = await hd.requestPermission({mode:"readwrite"});
+        if(p!=="granted") hd = null;   // not allowed: download a copy instead
+      }catch(e){ if(e && e.name==="AbortError") return false; hd = null; }
+    }
+    // 2. Build the workbook
+    let ExcelJS;
+    try{ ExcelJS = await loadExcelJS(); }catch(err){ showDialog({title:"Couldn't save the workbook", body:h("p",null,EXCEL_HELP), actions:[{label:"OK", primary:true}]}); return false; }
+    const buf = await C.buildWorkbook(ExcelJS, S).xlsx.writeBuffer();
+    // 3. Write it
+    if(hd){
+      try{ const w = await hd.createWritable(); await w.write(buf); await w.close(); }
+      catch(e){
+        console.error(e);
+        if(e && e.name==="NotFoundError"){   // the file disappeared mid-save: hand over a fresh copy
+          fileHandle = null; idbDel("handle");
+          const name = hd.name; download(buf, name); S.fileName = name; S.converted = false; markSaved();
+          toast(`“${name}” wasn't where it was saved before, so a new copy was downloaded.`);
+          return true;
+        }
+        showDialog({title:"Couldn't save the workbook", body:h("div",null,
+            h("p",null,`Saving to “${hd.name}” didn't work. If the file is open in Excel, close it there and click Save workbook again.`),
+            h("p",null,"Your changes are still here.")),
+          actions:[{label:"Download a copy instead", onClick:()=>{ download(buf, hd.name); markSaved(); }}, {label:"OK", primary:true}]});
+        return false;
+      }
+      fileHandle = hd; S.fileName = hd.name; S.converted = false; markSaved();
+      toast(`Saved “${hd.name}”`);
+      return true;
+    }
+    const name = saveName();
+    download(buf, name); S.fileName = name; S.converted = false; markSaved();
+    toast(`Downloaded “${name}” to your Downloads folder. Open that copy next time.`);
+    return true;
+  } catch(err){
+    console.error(err);
+    showDialog({title:"Something went wrong while saving", body:h("p",null,"The workbook couldn't be created. Your schedules are still here. Try again, and if it keeps happening, let whoever maintains this tool know."), actions:[{label:"OK", primary:true}]});
+    return false;
+  } finally { btn.disabled=!S; }
+}
+async function startNew(){
+  if(!(await okToLeave())) return;
+  if(!(await okToSetAsideResume())) return;
+  S = C.newState(); fileHandle=null; UI.report=null; undoStack.length=0;
+  afterLoad(); UI.view="sched"; saveSoon(); renderAll(); addPersonDialog();
+}
+async function closeWorkbook(){
+  if(!S) return;
+  if(!(await okToLeave())) return;
+  if(UI.ownsStorage){ clearLocal(); idbDel("handle"); }
+  S=null; UI.ownsStorage=false; undoStack.length=0; fileHandle=null; UI.report=null; closePop();
+  await refreshResume(); UI.view="start"; renderAll();
+}
+function showChecks(){
+  const rep = UI.report; if(!rep) return;
+  const body = h("div",null, h("p",null,"These came up when the workbook was opened. Nothing was changed; they're just worth a look."));
+  const ul = h("ul",{class:"checklist"});
+  rep.checks.slice(0,40).forEach(c=>ul.append(h("li",null,h("b",null,c.tab+": "), c.text)));
+  if(rep.checks.length>40) ul.append(h("li",null,`…and ${rep.checks.length-40} more like these.`));
+  body.append(ul);
+  const extra=[];
+  if(rep.kept.length) extra.push(`Kept as-is (values only, not formatting): ${rep.kept.join(", ")}.`);
+  if(rep.skipped.length) extra.push(`Left out because they're empty: ${rep.skipped.join(", ")}.`);
+  if(extra.length) body.append(h("p",{class:"note", style:{marginTop:"12px"}}, extra.join(" ")));
+  showDialog({title:"Things to check", body, wide:true, actions:[{label:"OK", primary:true}]});
+}
+function renderStart(){
+  const box=$("startActions"), note=$("startNote"); box.innerHTML=""; note.textContent="";
+  const r = UI.resume;
+  if(r){
+    box.append(h("button",{class:"btn primary big", onclick:continueWork}, `Continue with “${r.state.fileName||"your workbook"}”`),
+      h("button",{class:"btn big", onclick:pickFile}, "Open a different workbook"));
+    note.textContent = r.state.dirty ? `It has unsaved changes from ${when(r.at)}.`
+      : r.handle ? "Continue opens the latest saved version of that file."
+      : `Continue picks up the copy last saved on this computer (${when(r.at)}).`;
+  } else {
+    box.append(h("button",{class:"btn primary big", onclick:pickFile}, "Open workbook"));
+    note.textContent = "The workbook stays on your computer. Nothing is uploaded.";
+  }
+  box.append(h("button",{class:"btn big", onclick:startNew}, "Start a new workbook"));
+}
+function helpDialog(){
+  showDialog({title:"How this works", wide:true, body:h("div",null,
+    h("p",null,h("b",null,"1 · Schedules "),"(the person typing them up). Open the workbook or start a new one, pick a person or add one, and drag down a day to add their classes and other commitments. Click a block to name it or change its time. Save when you're done — it's fine to do a few people per shift. When everyone is in, upload the workbook to SharePoint."),
+    h("p",null,h("b",null,"2 · Find a time "),"(anyone). Download the latest workbook from SharePoint, open it here and go to ",h("b",null,"Find a time"),". Tick two or more people to see when they're all free. This only reads the workbook, so there's nothing to save or upload afterwards, and several people can do it at the same time."),
+    h("p",{class:"note"},(FS_OK ? "Save workbook writes back into the file you opened. " : "Save workbook downloads the updated file; open that copy next time. ")+"Unsaved edits are kept in this browser until you save, in case the tab closes. Nothing is uploaded.")),
+    actions:[{label:"Got it", primary:true}]});
+}
+
+/* ---------- wiring ---------- */
+function setView(v){ if(!S && v!=="start") return; UI.view=v; closePop(); renderAll(); }
+function wire(){
+  document.querySelectorAll(".steps button").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+  $("undoBtn").addEventListener("click", undo);
+  $("openBtn").addEventListener("click", pickFile);
+  $("saveBtn").addEventListener("click", saveWorkbook);
+  $("fileInput").addEventListener("change", onFile);
+  $("closeBtn").addEventListener("click", closeWorkbook);
+  $("helpBtn").addEventListener("click", helpDialog);
+  $("addPersonBtn").addEventListener("click", addPersonDialog);
+  $("pSearch").addEventListener("input", e=>{ UI.pFilter=e.target.value; renderPeopleList(); });
+  $("fSearch").addEventListener("input", e=>{ UI.find.filter=e.target.value; renderFindList(); });
+  $("fAll").addEventListener("click", ()=>{ const q=UI.find.filter.trim().toLowerCase();
+    persons().forEach(p=>{ if(p.blocks.length && (!q || p.tab.toLowerCase().includes(q) || (p.title||"").toLowerCase().includes(q))) UI.find.selected.add(p.id); });
+    renderFindList(); renderResults(); });
+  $("fNone").addEventListener("click", ()=>{ UI.find.selected.clear(); renderFindList(); renderResults(); });
+  window.addEventListener("keydown", e=>{
+    const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName||"")) || e.target.isContentEditable;
+    if(e.key==="Escape"){ closePop(); if(openDialog) closeDialog(); else if(UI.selBlock){ UI.selBlock=null; if(UI.view==="sched"){ paintGrid(); renderSide(); } } return; }
+    if(!S) return;
+    if((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase()==="z" && !inField && !openDialog){ e.preventDefault(); undo(); return; }
+    if((e.key==="Delete"||e.key==="Backspace") && !inField && !openDialog && UI.view==="sched" && UI.selBlock){ e.preventDefault(); deleteSelected(); }
+  });
+  window.addEventListener("scroll", closePop, true);
+  window.addEventListener("beforeunload", e=>{ if(S && S.dirty){ e.preventDefault(); e.returnValue=""; } });
+}
+async function boot(){
+  wire();
+  await refreshResume();
+  UI.view="start"; renderAll();
+  setTimeout(()=>{ loadExcelJS().catch(()=>{}); }, 1200);   // warm up so opening a workbook is quick
+}
+boot();
+</script>
+</body>
+</html>

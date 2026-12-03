@@ -8,8 +8,13 @@ Open [index.html](index.html) at [jamesbrainard.github.io/scsj-app-suite](jamesb
 
 ## Tools
 
-- **[Meeting Finder](meeting-finder.html):** Load everyone's schedules, pick who needs to meet, and see the times they're all free.
-- **[Schedule Builder](schedule-builder.html):** Paint a person's week by category and get clean rows for the Schedule tab as output. Queue several people and copy or export them at once.
+- **[Schedule Planner](schedule-planner.html):** One page with two tabs for the coordinator schedules workbook (a tab per person):
+  - *Schedules* — the person typing up everyone's schedules opens the workbook (or starts a new one), paints each week, and saves, a few at a time across shifts. In Chrome or Edge, Save writes back into the workbook that was opened; other browsers download an updated copy. The finished workbook goes on SharePoint.
+  - *Find a time* — anyone downloads the latest workbook from SharePoint, opens it, and sees when two or more people are free. It only reads the workbook, so there's nothing to save or upload afterwards and many people can use it at once.
+
+  It reads three workbook layouts and picks the right one automatically: a weekly grid tab per person (merged, colored blocks), a list tab per person (rows of Name, Day, Start, End, Type), or everyone's rows on a single tab (Person, Day, Start, End, Type, Note, with or without a header row). Saving always writes the weekly-grid layout; a list-style workbook is saved as a new file rather than over the original. Saved workbooks use four categories: Classes/Busy (blue), LCE Time (green), Meetings (orange) and Other (no fill). The Schedules paint buttons Class, Site, Planning and Other save as those four, and other workbooks' categories are filed into them when opened.
+
+  Replaces the old Schedule Builder and Meeting Finder, whose pages now redirect here. Opening and saving workbooks loads [ExcelJS](https://github.com/exceljs/exceljs) from a CDN, so that step needs an internet connection.
 - **[Service Report Builder](service-report-builder.html):** Turn GivePulse CSV exports into clean, ready-to-hand-off reports.
 - **[Mail Merge](mail-merge.html):** Merge a spreadsheet into a page-per-record document, and export straight to PDF.
 - **[Conflict Styles Assessment](conflict-styles-assessment.html):** A 30-question forced-choice quiz mapping tendencies across five conflict-handling styles, with strengths and challenges for each.
